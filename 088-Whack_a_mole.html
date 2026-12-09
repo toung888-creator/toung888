@@ -2175,5 +2175,43 @@ Error generating stack: `+u.message+`
 </script>
   <script data-metaai-external-links="1">(function(){function m(a){var h=a.getAttribute("href");if(!h)return;try{var u=new URL(h,document.baseURI);if(((u.protocol==="http:"||u.protocol==="https:")&&u.host!==location.host)||u.protocol==="mailto:"||u.protocol==="tel:"||u.protocol==="sms:"){a.target="_blank";a.rel="noopener noreferrer";}}catch(e){}}function s(){document.querySelectorAll("a[href]").forEach(m);}if(document.readyState!=="loading"){s();}else{document.addEventListener("DOMContentLoaded",s);}document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(a){m(a);}},true);})();</script>
   <script type="application/json" data-clippy-inline-media-manifest="1">{"version":1,"slots":[]}</script>
+
+<script>
+(function(){
+  function grade(s){
+    if(s<0) return {e:"🕵️",t:"地鼠的臥底？",c:"唉？你是不是在幫地鼠打掩護？下次瞄準一點！",color:"#999"};
+    if(s<80) return {e:"🐹",t:"地鼠比你快",c:"地鼠跑得比你手還快，熱身一下再來一次吧！",color:"#e67e22"};
+    if(s<180) return {e:"🌱",t:"熱身中",c:"手感正在回來，再打一局一定更好！",color:"#e67e22"};
+    if(s<320) return {e:"👍",t:"小有身手",c:"不錯喔！已經摸到打地鼠的節奏了。",color:"#2e9e4a"};
+    if(s<500) return {e:"🔥",t:"打鼠高手",c:"反應超快！地鼠看到你都要先躲起來了。",color:"#2b7de9"};
+    if(s<750) return {e:"🏆",t:"地鼠剋星",c:"太強了！你就是地鼠界的傳說剋星。",color:"#9b59b6"};
+    return {e:"👑",t:"傳說級獵手",c:"根本是神之手！地鼠們已經集體投降了！",color:"#d4a017"};
+  }
+  function tryInsert(){
+    var dlg = document.querySelector('[aria-label="遊戲結算"]');
+    if(!dlg) return;
+    if(dlg.querySelector('[data-mole-grade]')) return;
+    var nodes = Array.from(dlg.querySelectorAll("div"));
+    var label = nodes.find(function(n){ return n.textContent.trim()==="本局得分"; });
+    if(!label) return;
+    var scoreEl = label.nextElementSibling;
+    if(!scoreEl) return;
+    var score = parseInt((scoreEl.textContent||"").replace(/[^0-9-]/g,""),10);
+    if(isNaN(score)) return;
+    var g = grade(score);
+    var box = document.createElement("div");
+    box.setAttribute("data-mole-grade","1");
+    box.style.cssText = "margin:10px 0 0;text-align:center;background:#fff8e7;border:2px solid #ffe0a8;border-radius:16px;padding:12px 10px;";
+    box.innerHTML = '<div style="font-size:32px">'+g.e+'</div>'
+      + '<div style="font-size:26px;font-weight:900;color:'+g.color+'">'+g.t+'</div>'
+      + '<div style="font-size:14px;color:#555;margin-top:4px">'+g.c+'</div>';
+    // 放在本局得分區塊的父層之後，不動原有任何元素
+    var parent = label.parentElement;
+    if(parent && parent.parentElement) parent.parentElement.insertBefore(box, parent.nextSibling);
+    else label.parentElement.appendChild(box);
+  }
+  setInterval(tryInsert, 400);
+})();
+</script>
 </body>
 </html>
