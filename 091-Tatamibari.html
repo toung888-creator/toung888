@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>榻榻米 Tatamibari</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"PingFang TC","Microsoft JhengHei",sans-serif;background:#e8d5b5;color:#3a2a1a}
+header{text-align:center;padding:14px 10px 4px}h1{margin:0;font-size:32px;letter-spacing:4px}h1 span{font-size:15px;letter-spacing:2px;color:#7a5a33;display:block;margin-top:2px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;padding:10px}.speed-wrap{display:flex;align-items:center;gap:6px;font-weight:700;font-size:15px}.speed-wrap select{margin:0}button,select{border:2px solid #8a6a3a;background:#fff8e7;border-radius:10px;padding:8px 12px;font-size:15px;cursor:pointer;color:#3a2a1a;font-weight:700}button:active{transform:scale(.97)}
+.wrap{max-width:640px;margin:0 auto;padding:0 12px 20px}.info{display:flex;justify-content:space-between;background:#fff8e7;border:2px solid #8a6a3a;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-weight:700}
+#board{--n:6;display:grid;gap:3px;background:#a67c3f;padding:6px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.25);touch-action:none;user-select:none}
+.cell{aspect-ratio:1;background:#fdf6e3;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;cursor:pointer;position:relative;transition:.12s}
+.cell.sel{background:#ffe28a}.cell.preview{background:#c9e7ff}.cell.bad{background:#ffb3b3}
+.cell.covered{background:#d9b26a;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.cell.c1{background:#e8b64c}.cell.c2{background:#9ecb7a}.cell.c3{background:#7ab8e8}.cell.c4{background:#e89ac0}.cell.c5{background:#b49ae8}.cell.c6{background:#f0a35e}
+.cell.err{outline:3px solid #e33}
+.msg{min-height:28px;text-align:center;font-weight:800;padding:6px}.rules{background:#fff8e7;border:2px solid #8a6a3a;border-radius:12px;padding:12px;line-height:1.7;font-size:14px}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:9}.box{background:#fff8e7;border:3px solid #8a6a3a;border-radius:16px;padding:24px;text-align:center}.box h2{margin:0 0 8px}
+</style></head><body>
+<header><h1>榻榻米<span>TATAMIBARI</span></h1></header>
+<div class="controls">
+<select id="diff"><option value="5">簡單 5×5</option><option value="6" selected>普通 6×6</option><option value="8">困難 8×8</option><option value="10">專家 10×10</option></select>
+<button id="newBtn">新題目</button><button id="checkBtn">檢查</button><button id="hintBtn">提示</button>
+<button id="solveBtn">自動解題</button><button id="undoBtn">復原</button><button id="clearBtn">清除全部</button>
+<label class="speed-wrap">速度 <select id="speed"><option value="800">慢</option><option value="500" selected>中 0.5s</option><option value="200">快</option></select></label>
+<button id="soundBtn">音效：開</button>
+</div>
+<div class="wrap"><div class="info"><span id="timer">⏱ 00:00</span><span id="steps">步數 0</span><span id="progress">已鋪 0 / 0</span></div>
+<div id="board"></div><div class="msg" id="msg">從一角拖到對角放置矩形，單格點一下，點已放矩形可清除</div>
+<div class="rules"><b>規則</b><br>・用互不重疊的矩形鋪滿棋盤，每塊恰好含一個符號<br>・<b>+</b> 十字要用正方形　<b>-</b> 橫線要用寬 &gt; 高　<b>|</b> 直線要用高 &gt; 寬<br>・四塊矩形不能在一點相遇<br>・拖曳對角放置 / 點單格 / 點已放矩形清除</div></div>
+<div id="modal"><div class="box"><h2>🎉 完成！</h2><p id="winText"></p><button id="stayBtn">留在棋盤欣賞一下</button> <button id="nextBtn">下一題</button></div></div>
+<script>
+let N=6, symbols=[], solution=[], placed=[], history=[], startCell=null, previewCells=[], timerInt=null, secs=0, steps=0, soundOn=true, solving=false;
+const board=document.getElementById('board'), msg=document.getElementById('msg');
+function beep(f=600,d=0.08){if(!soundOn)return;try{let c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.value=.12;o.start();o.stop(c.currentTime+d);}catch(e){}}
+function gen(){
+ N=+document.getElementById('diff').value; placed=[]; history=[]; steps=0; secs=0; solving=false;
+ function makeTiling(){
+   let rects=[];
+   function split(x,y,w,h){
+     let area=w*h;
+     let stopP = area<=2 ? 0.75 : area<=4 ? 0.45 : area<=6 ? 0.28 : area<=9 ? 0.12 : 0.02;
+     if((w===1&&h===1) || Math.random()<stopP){ rects.push({x,y,w,h}); return; }
+     let canV=w>1, canH=h>1;
+     let vertical = canV&&canH ? Math.random()<0.5 : canV;
+     if(vertical){ let cut=1+Math.floor(Math.random()*(w-1)); split(x,y,cut,h); split(x+cut,y,w-cut,h); }
+     else { let cut=1+Math.floor(Math.random()*(h-1)); split(x,y,w,cut); split(x,y+cut,w,h-cut); }
+   }
+   split(0,0,N,N); return rects;
+ }
+ function hasFourCorner(rects){
+   for(let gy=1;gy<N;gy++)for(let gx=1;gx<N;gx++){
+     let cnt=0; for(let p of rects){ if([[p.x,p.y],[p.x+p.w,p.y],[p.x,p.y+p.h],[p.x+p.w,p.y+p.h]].some(c=>c[0]===gx&&c[1]===gy)) cnt++; }
+     if(cnt>=4) return true;
+   } return false;
+ }
+ function countSolutions(symArr, limit){
+   let grid=Array.from({length:N},()=>Array(N).fill(-1));
+   let placed2=[]; let count=0;
+   function fourBad(r){
+     let all=[...placed2,r];
+     for(let gy=1;gy<N;gy++)for(let gx=1;gx<N;gx++){ let c=0; for(let p of all){ if([[p.x,p.y],[p.x+p.w,p.y],[p.x,p.y+p.h],[p.x+p.w,p.y+p.h]].some(cc=>cc[0]===gx&&cc[1]===gy)) c++; } if(c>=4) return true; }
+     return false;
+   }
+   function dfs(){
+     if(count>=limit) return;
+     let fx=-1, fy=-1;
+     outer: for(let y=0;y<N;y++)for(let x=0;x<N;x++) if(grid[y][x]<0){ fx=x; fy=y; break outer; }
+     if(fx<0){ count++; return; }
+     for(let x0=0;x0<=fx;x0++)for(let y0=0;y0<=fy;y0++)for(let x1=fx;x1<N;x1++)for(let y1=fy;y1<N;y1++){
+       let w=x1-x0+1, h=y1-y0+1;
+       let syms=[];
+       for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++) if(symArr[y][x]) syms.push(symArr[y][x]);
+       if(syms.length!==1) continue;
+       let s=syms[0]; if(w===h && s!=='+') continue; if(w>h && s!=='-') continue; if(h>w && s!=='|') continue;
+       let ok=true; for(let y=y0;y<=y1&&ok;y++)for(let x=x0;x<=x1;x++) if(grid[y][x]>=0) ok=false;
+       if(!ok) continue;
+       let r={x:x0,y:y0,w,h};
+       if(fourBad(r)) continue;
+       for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++) grid[y][x]=1;
+       placed2.push(r); dfs(); placed2.pop();
+       for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++) grid[y][x]=-1;
+       if(count>=limit) return;
+     }
+   }
+   dfs(); return count;
+ }
+ let best=null;
+ for(let attempt=0; attempt<300; attempt++){
+   let rects=makeTiling();
+   if(rects.length<4) continue;
+   if(hasFourCorner(rects)) continue;
+   let symArr=Array.from({length:N},()=>Array(N).fill(''));
+   let sols=rects.map(r=>{
+     let sx=r.x+Math.floor(Math.random()*r.w), sy=r.y+Math.floor(Math.random()*r.h);
+     let s = r.w===r.h?'+':(r.w>r.h?'-':'|');
+     symArr[sy][sx]=s; return {...r};
+   });
+   let needUnique = N>=8;
+   let cnt = countSolutions(symArr, 2);
+   if(!best) best={rects:sols, symArr};
+   if(cnt===1){ best={rects:sols, symArr}; break; }
+   if(!needUnique && cnt>=1 && attempt>30){ best={rects:sols, symArr}; break; }
+ }
+ solution=best.rects; symbols=best.symArr;
+ render(); updateInfo(); msg.textContent='新題目已產生（'+solution.length+' 塊矩形），開始鋪吧！';
+}
+function render(){
+ board.style.setProperty('--n',N); board.style.gridTemplateColumns=`repeat(${N},1fr)`; board.innerHTML='';
+ let cover=Array.from({length:N},()=>Array(N).fill(-1));
+ placed.forEach((p,i)=>{for(let y=p.y;y<p.y+p.h;y++)for(let x=p.x;x<p.x+p.w;x++)cover[y][x]=i;});
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+   let d=document.createElement('div'); d.className='cell'; d.dataset.x=x; d.dataset.y=y;
+   let pi=cover[y][x]; if(pi>=0){ d.classList.add('covered','c'+(pi%6+1)); }
+   d.textContent=symbols[y][x]||'';
+   board.appendChild(d);
+ }
+ updatePreviewClasses();
+}
+function updatePreviewClasses(){
+  document.querySelectorAll('.cell').forEach(c=>{
+    c.classList.remove('preview');
+    let x=+c.dataset.x, y=+c.dataset.y;
+    if(previewCells.some(cc=>cc.x===x&&cc.y===y)) c.classList.add('preview');
+  });
+}
+function cellFromEvent(e){
+  let r=board.getBoundingClientRect();
+  let x=Math.floor((e.clientX-r.left)/r.width*N);
+  let y=Math.floor((e.clientY-r.top)/r.height*N);
+  if(x<0||y<0||x>=N||y>=N) return null;
+  return {x,y};
+}
+function rectFrom(a,b){return {x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x)+1,h:Math.abs(a.y-b.y)+1};}
+function rectSymbols(r){let s=[];for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++)if(symbols[y][x])s.push({x,y,s:symbols[y][x]});return s;}
+function shapeOk(r,sym){ if(r.w===r.h) return sym==='+' ; if(r.w>r.h) return sym==='-'; return sym==='|'; }
+function overlaps(r,ignore=-1){return placed.some((p,i)=>i!==ignore && !(r.x+r.w<=p.x||p.x+p.w<=r.x||r.y+r.h<=p.y||p.y+p.h<=r.y));}
+let downPos=null;
+board.addEventListener('pointerdown',e=>{
+  if(solving) return;
+  let c=cellFromEvent(e); if(!c) return;
+  downPos=c;
+  let idx=placed.findIndex(p=>c.x>=p.x&&c.x<p.x+p.w&&c.y>=p.y&&c.y<p.y+p.h);
+  if(idx>=0){ history.push(JSON.parse(JSON.stringify(placed))); placed.splice(idx,1); steps++; beep(300); render(); updateInfo(); checkWin(false); downPos=null; return; }
+  startCell=c; previewCells=[c]; updatePreviewClasses();
+});
+board.addEventListener('pointermove',e=>{
+  if(!startCell) return;
+  let c=cellFromEvent(e); if(!c) return;
+  let r=rectFrom(startCell,c); previewCells=[];
+  for(let yy=r.y;yy<r.y+r.h;yy++)for(let xx=r.x;xx<r.x+r.w;xx++)previewCells.push({x:xx,y:yy});
+  updatePreviewClasses();
+});
+window.addEventListener('pointerup',e=>{
+  if(!startCell) return;
+  let end=cellFromEvent(e)||downPos||startCell;
+  let r=rectFrom(startCell,end); startCell=null; previewCells=[]; updatePreviewClasses();
+  let syms=rectSymbols(r);
+  if(syms.length!==1){ msg.textContent='❌ 矩形必須恰好含一個符號'; beep(180); render(); return; }
+  if(!shapeOk(r,syms[0].s)){ msg.textContent='❌ 形狀不符：'+syms[0].s+' 的規則不一樣'; beep(180); render(); return; }
+  if(overlaps(r)){ msg.textContent='❌ 不能重疊'; beep(180); render(); return; }
+  if(fourCorner(r)){ msg.textContent='❌ 四塊矩形不能在一點相遇'; beep(180); render(); return; }
+  history.push(JSON.parse(JSON.stringify(placed))); placed.push(r); steps++; beep(700); render(); updateInfo(); checkWin(true);
+});
+function fourCorner(newR){
+ let all=[...placed,newR];
+ // check interior grid points
+ for(let gy=1;gy<N;gy++)for(let gx=1;gx<N;gx++){
+   let cnt=0; for(let p of all){ let corners=[[p.x,p.y],[p.x+p.w,p.y],[p.x,p.y+p.h],[p.x+p.w,p.y+p.h]]; if(corners.some(c=>c[0]===gx&&c[1]===gy)) cnt++; }
+   if(cnt>=4) return true;
+ } return false;
+}
+function updateInfo(){ let filled=placed.reduce((a,p)=>a+p.w*p.h,0); document.getElementById('progress').textContent=`已鋪 ${filled} / ${N*N}`; document.getElementById('steps').textContent=`步數 ${steps}`; }
+function checkWin(show){
+ let filled=placed.reduce((a,p)=>a+p.w*p.h,0);
+ if(filled===N*N && validate().length===0){ beep(900,.3); document.getElementById('winText').textContent=`用時 ${fmt(secs)}，共 ${steps} 步`; document.getElementById('modal').style.display='flex'; }
+}
+function validate(){ let errs=[];
+ // each placed must have 1 symbol and shape ok
+ placed.forEach(p=>{let s=rectSymbols(p); if(s.length!==1)errs.push('符號數'); else if(!shapeOk(p,s[0].s))errs.push('形狀');});
+ // four corner
+ for(let gy=1;gy<N;gy++)for(let gx=1;gx<N;gx++){let cnt=0;for(let p of placed){let cs=[[p.x,p.y],[p.x+p.w,p.y],[p.x,p.y+p.h],[p.x+p.w,p.y+p.h]]; if(cs.some(c=>c[0]===gx&&c[1]===gy))cnt++;} if(cnt>=4)errs.push('四角');}
+ return errs;
+}
+function fmt(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
+document.getElementById('newBtn').onclick=()=>gen();
+document.getElementById('diff').onchange=()=>gen();
+document.getElementById('checkBtn').onclick=()=>{ let e=validate(); let filled=placed.reduce((a,p)=>a+p.w*p.h,0); msg.textContent = e.length? '⚠️ 有錯誤：'+[...new Set(e)].join('、') : (filled===N*N?'✅ 全部正確！':'✅ 目前沒有錯誤，繼續鋪滿吧'); };
+document.getElementById('hintBtn').onclick=()=>{ let missing=solution.find(s=>!placed.some(p=>p.x===s.x&&p.y===s.y&&p.w===s.w&&p.h===s.h)); if(!missing){msg.textContent='已經全部完成';return;} history.push(JSON.parse(JSON.stringify(placed))); placed.push({...missing}); steps++; beep(700); render(); updateInfo(); checkWin(true); };
+document.getElementById('solveBtn').onclick=async()=>{ solving=true; placed=[]; render(); for(let s of solution){ await new Promise(r=>setTimeout(r,+document.getElementById('speed').value)); placed.push({...s}); render(); updateInfo(); } solving=false; checkWin(true); };
+document.getElementById('undoBtn').onclick=()=>{ if(history.length){placed=history.pop(); render(); updateInfo();} };
+document.getElementById('clearBtn').onclick=()=>{ history.push(JSON.parse(JSON.stringify(placed))); placed=[]; render(); updateInfo(); };
+document.getElementById('soundBtn').onclick=e=>{ soundOn=!soundOn; e.target.textContent='音效：'+(soundOn?'開':'關'); };
+document.getElementById('stayBtn').onclick=()=>document.getElementById('modal').style.display='none';
+document.getElementById('nextBtn').onclick=()=>{document.getElementById('modal').style.display='none'; gen();};
+setInterval(()=>{secs++; document.getElementById('timer').textContent='⏱ '+fmt(secs);},1000);
+gen();
+</script></body></html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>珠璣妙算 Guess</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"PingFang TC","Microsoft JhengHei",sans-serif;background:#2b1d12;color:#fff;min-height:100vh}
+.wrap{max-width:980px;margin:0 auto;padding:16px 14px 30px}
+h1{text-align:center;margin:6px 0 2px;font-size:30px;letter-spacing:4px} .sub{text-align:center;opacity:.85;font-size:13px;margin-bottom:12px}
+.top{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;background:rgba(255,255,255,.08);padding:10px;border-radius:14px}
+button,select{border:0;border-radius:999px;padding:8px 14px;cursor:pointer;font-size:14px} button{background:#f5c86e;font-weight:700} button.ghost{background:#fff;color:#333} button:disabled{opacity:.45}
+.main{display:flex;gap:14px;margin-top:14px;flex-wrap:wrap;justify-content:center}
+.board{flex:1;min-width:340px;max-width:620px;background:linear-gradient(180deg,#d9a86c,#b67c3f);border-radius:18px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.4);color:#3a2410}
+.palette{width:150px;background:#fff3d9;border-radius:18px;padding:14px;color:#333;text-align:center;height:fit-content}
+.palette h3{margin:4px 0 10px}
+.color{width:52px;height:52px;border-radius:50%;margin:8px auto;cursor:grab;box-shadow:inset -6px -8px 10px rgba(0,0,0,.25),0 4px 8px rgba(0,0,0,.3);border:3px solid #fff}
+.color.sel{outline:4px solid #ff5a5a}
+.row{display:flex;align-items:center;gap:8px;margin:7px 0;padding:7px 9px;border-radius:12px;background:rgba(255,255,255,.18)}
+.row.cur{background:#fff;box-shadow:0 0 0 3px #ffcf4d}
+.row .num{width:22px;font-weight:800}
+.cell{width:42px;height:42px;border-radius:50%;background:#f3e0bd;border:2px dashed #a67c3a;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+.cell.filled{border:2px solid #fff;box-shadow:inset -4px -6px 8px rgba(0,0,0,.25)}
+.pegs{width:58px;display:flex;flex-wrap:wrap;gap:3px;justify-content:center;min-height:26px}
+.peg{width:11px;height:11px;border-radius:50%;background:#ddd;border:1px solid #999}.peg.b{background:#222}.peg.w{background:#fff}
+.submit{width:34px;height:34px;border-radius:50%;background:#fff;font-size:18px;line-height:1}
+.hintbox{background:#fff;border-radius:14px;padding:12px;color:#333;font-size:14px;line-height:1.7;margin-top:12px}
+.hintbox b{color:#b35a00}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:10}
+.modal.show{display:flex}.card{background:#fff;color:#222;border-radius:18px;padding:22px;text-align:center;max-width:360px;width:92%}
+.answer{display:flex;gap:8px;justify-content:center;margin:10px 0}.answer div{width:42px;height:42px;border-radius:50%}
+.msg{text-align:center;min-height:22px;font-weight:700;margin-top:8px;color:#fff}
+@media(max-width:640px){.palette{width:100%;display:flex;flex-wrap:wrap;justify-content:center;gap:4px}.palette h3{width:100%}.color{width:44px;height:44px;margin:4px}}
+</style></head><body><div class="wrap">
+<h1>珠璣妙算 Guess</h1><div class="sub">猜出隱藏的顏色組合 · 黑釘 = 顏色+位置都對 · 白釘 = 顏色對位置錯</div>
+<div class="top">
+<label>難度 <select id="diff"><option value="easy">簡單 4碼·6色·不重複</option><option value="normal" selected>普通 4碼·6色·可重複</option><option value="hard">困難 5碼·7色·可重複</option></select></label>
+<button onclick="newGame()">新局</button><button class="ghost" onclick="hint()">提示 (<span id="hintN">2</span>)</button>
+<button class="ghost" onclick="clearRow()">清除本行</button><button class="ghost" onclick="autoSolve()">自動解題</button>
+<label>速度 <select id="speed"><option value="500">0.5s</option><option value="1000" selected>1s</option><option value="2000">2s</option></select></label>
+<label><input type="checkbox" id="sound" checked> 音效</label>
+</div><div class="msg" id="msg">從左側拖動顏色到當前行，填滿後點小圓圈提交</div>
+<div class="main"><div class="board" id="board"></div>
+<div class="palette"><h3>顏色盤</h3><div id="pal"></div><p style="font-size:12px;color:#666">拖曳或點選顏色 → 點空格填入<br>點已填格清除</p></div></div>
+<div class="hintbox"><b>規則說明：</b>每次猜測後顯示黑白釘。例如答案是 紅藍綠黃，你猜 紅綠藍黃 → 黑釘 2（紅、黃位置對），白釘 2（藍、綠顏色對位置錯）。白釘不重複計算。10 次機會內猜中即勝。<br><b>操作：</b>拖曳 / 點選填色 → 點右側 ○ 提交。提示會鎖定一個正確位置，每局限 2 次。</div>
+</div><div class="modal" id="modal"><div class="card"><h2 id="mTitle">猜中了！</h2><p id="mText"></p><div class="answer" id="mAns"></div><button onclick="closeModal()">留在棋盤欣賞一下</button> <button onclick="closeModal();newGame()">再來一局</button></div></div>
+<script>
+const COLORS=[{n:'紅',c:'#e63946'},{n:'橙',c:'#ff8c00'},{n:'黃',c:'#ffcf00'},{n:'綠',c:'#2a9d5c'},{n:'藍',c:'#2a6df4'},{n:'紫',c:'#8b5cf6'},{n:'粉',c:'#ff6fae'}];
+let len=4,pool=6,allowRep=true,answer=[],guesses=[],feedbacks=[],cur=0,hints=2,locked=[],over=false,selected=null,autoTimer=null;
+function beep(f=600,d=0.08){if(!document.getElementById('sound').checked)return;try{let a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.value=.15;o.start();o.stop(a.currentTime+d);}catch(e){}}
+function newGame(){let d=document.getElementById('diff').value;if(d=='easy'){len=4;pool=6;allowRep=false}if(d=='normal'){len=4;pool=6;allowRep=true}if(d=='hard'){len=5;pool=7;allowRep=true}
+answer=[];let avail=[...Array(pool).keys()];while(answer.length<len){let i=Math.floor(Math.random()*pool);if(!allowRep&&answer.includes(i))continue;answer.push(i)}
+guesses=Array.from({length:10},()=>Array(len).fill(-1));feedbacks=Array(10).fill(null);cur=0;hints=2;locked=Array(len).fill(false);over=false;document.getElementById('hintN').textContent=hints;document.getElementById('msg').textContent='從左側拖動顏色到當前行，填滿後點小圓圈提交';render();}
+function render(){let b=document.getElementById('board');b.innerHTML='';for(let r=0;r<10;r++){let div=document.createElement('div');div.className='row'+(r==cur&&!over?' cur':'');div.innerHTML=`<span class="num">${r+1}</span>`;for(let c=0;c<len;c++){let cell=document.createElement('div');cell.className='cell'+(guesses[r][c]>=0?' filled':'');cell.dataset.r=r;cell.dataset.c=c;if(guesses[r][c]>=0)cell.style.background=COLORS[guesses[r][c]].c;if(locked[c]&&r==cur)cell.style.outline='3px solid #ffcf4d';cell.onclick=()=>{if(r!=cur||over)return;if(locked[c])return;if(selected!=null){guesses[r][c]=selected;beep(500)}else if(guesses[r][c]>=0){guesses[r][c]=-1}render()};cell.ondragover=e=>e.preventDefault();cell.ondrop=e=>{e.preventDefault();if(r!=cur||over||locked[c])return;guesses[r][c]=parseInt(e.dataTransfer.getData('text'));beep(500);render()};div.appendChild(cell);}
+let peg=document.createElement('div');peg.className='pegs';if(feedbacks[r]){for(let i=0;i<feedbacks[r].b;i++){let p=document.createElement('div');p.className='peg b';peg.appendChild(p)}for(let i=0;i<feedbacks[r].w;i++){let p=document.createElement('div');p.className='peg w';peg.appendChild(p)}}
+div.appendChild(peg);let btn=document.createElement('button');btn.className='submit';btn.textContent='○';btn.disabled=!(r==cur&&!over);btn.onclick=()=>submit(r);div.appendChild(btn);b.appendChild(div);}
+let pal=document.getElementById('pal');pal.innerHTML='';for(let i=0;i<pool;i++){let d=document.createElement('div');d.className='color'+(selected==i?' sel':'');d.style.background=COLORS[i].c;d.title=COLORS[i].n;d.draggable=true;d.ondragstart=e=>e.dataTransfer.setData('text',i);d.onclick=()=>{selected=selected==i?null:i;render()};pal.appendChild(d);}}
+function calc(g){let b=0,a=[...answer],gg=[...g];for(let i=0;i<len;i++)if(gg[i]==a[i]){b++;a[i]=gg[i]=-2}let w=0;for(let i=0;i<len;i++)if(gg[i]>=0){let j=a.indexOf(gg[i]);if(j>=0){w++;a[j]=-2}}return{b,w}}
+function submit(r){if(guesses[r].includes(-1)){document.getElementById('msg').textContent='請先填滿本行';return}let f=calc(guesses[r]);feedbacks[r]=f;beep(700,0.12);if(f.b==len){over=true;showWin(true,`用了 ${r+1} 次猜中！`)}else if(r==9){over=true;showWin(false,'10 次用完，答案已揭曉')}else{cur=r+1;document.getElementById('msg').textContent=`第 ${r+1} 次：黑釘 ${f.b} · 白釘 ${f.w}`}render()}
+function showWin(win,txt){document.getElementById('mTitle').textContent=win?'🎉 猜中了！':'😢 挑戰失敗';document.getElementById('mText').textContent=txt;document.getElementById('mAns').innerHTML=answer.map(i=>`<div style="background:${COLORS[i].c}"></div>`).join('');document.getElementById('modal').classList.add('show');beep(win?900:300,0.25)}
+function closeModal(){document.getElementById('modal').classList.remove('show')}
+function clearRow(){if(over)return;for(let c=0;c<len;c++)if(!locked[c])guesses[cur][c]=-1;render()}
+function hint(){if(over||hints<=0)return;let opts=[];for(let i=0;i<len;i++)if(!locked[i])opts.push(i);if(!opts.length)return;let c=opts[Math.floor(Math.random()*opts.length)];locked[c]=true;guesses[cur][c]=answer[c];hints--;document.getElementById('hintN').textContent=hints;document.getElementById('msg').textContent=`提示：第 ${c+1} 格是 ${COLORS[answer[c]].n}，已鎖定`;beep(800);render()}
+function autoSolve(){if(over)return;let speed=parseInt(document.getElementById('speed').value);let candidates=[];function gen(pos,curArr){if(pos==len){candidates.push([...curArr]);return}for(let i=0;i<pool;i++){if(!allowRep&&curArr.includes(i))continue;curArr.push(i);gen(pos+1,curArr);curArr.pop()}}gen(0,[]);let step=()=>{if(over||cur>=10)return;let guess=candidates[Math.floor(Math.random()*candidates.length)];for(let i=0;i<len;i++)if(!locked[i])guesses[cur][i]=guess[i];render();setTimeout(()=>{let r=cur;submit(r);if(!over){let f=feedbacks[r];candidates=candidates.filter(c=>{let bb=0,aa=[...c],gg=[...guesses[r]];for(let i=0;i<len;i++)if(gg[i]==aa[i]){bb++;aa[i]=gg[i]=-2}let ww=0;for(let i=0;i<len;i++)if(gg[i]>=0){let j=aa.indexOf(gg[i]);if(j>=0){ww++;aa[j]=-2}}return bb==f.b&&ww==f.w});setTimeout(step,speed)}},400)};step()}
+newGame();
+</script></body></html>
