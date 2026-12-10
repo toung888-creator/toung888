@@ -1,0 +1,306 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>INERTIA - 慣性寶石</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;min-height:100vh;
+ background:radial-gradient(ellipse at top,#172d45,#080d19 70%);
+ color:#eaf6ff;font-family:Arial,"Microsoft JhengHei",sans-serif;
+ display:flex;justify-content:center;align-items:center;
+ padding:20px;
+}
+.game{width:min(100%,570px);text-align:center}
+h1{
+ font-size:38px;letter-spacing:9px;margin:5px 0;
+ color:#63e8ff;text-shadow:0 0 20px #24bfff;
+}
+.subtitle{color:#8aa9c2;letter-spacing:3px;font-size:12px}
+.stats{
+ display:flex;justify-content:space-around;
+ margin:25px 0 18px;gap:10px
+}
+.stat{
+ background:#122238;border:1px solid #294967;
+ border-radius:12px;padding:12px;flex:1
+}
+.stat small{display:block;color:#8da9c1;font-size:11px}
+.stat strong{font-size:23px;color:#6ceaff}
+.board{
+ display:grid;grid-template-columns:repeat(8,1fr);
+ gap:5px;padding:9px;background:#101c2c;
+ border:2px solid #28516d;border-radius:15px;
+ box-shadow:0 0 30px #00bfff22;
+ touch-action:manipulation;
+}
+.cell{
+ aspect-ratio:1;background:#1d3044;
+ border:1px solid #304b63;border-radius:7px;
+ display:flex;align-items:center;justify-content:center;
+ font-size:clamp(16px,5vw,27px);
+ position:relative;cursor:pointer;
+ transition:background .15s;
+ user-select:none;
+}
+.cell.wall{background:#09111d;border-color:#17283a}
+.cell.stop{background:#293b4d}
+.cell.stop:after{
+ content:"";width:13px;height:13px;
+ border:2px dashed #a7c2d2;border-radius:50%;
+ position:absolute
+}
+.cell.gem{color:#53f4ff;text-shadow:0 0 13px #00d9ff}
+.cell.mine{color:#ff526b}
+.cell.ball{
+ background:#1d5671;
+ box-shadow:inset 0 0 12px #38dfff;
+}
+.ball span{
+ width:58%;height:58%;border-radius:50%;
+ background:radial-gradient(circle at 30% 25%,#fff,#63e9ff 35%,#0874bd 80%);
+ box-shadow:0 0 15px #42dcff;
+}
+.controls{margin-top:20px}
+.controls p{color:#92a9bb;font-size:13px;line-height:1.8}
+.pad{
+ display:grid;grid-template-columns:repeat(3,48px);
+ justify-content:center;gap:6px;margin:12px auto;
+}
+.pad button,.action{
+ border:1px solid #32627c;background:#142a40;
+ color:#72eaff;border-radius:9px;padding:12px;
+ cursor:pointer;font-size:17px;
+}
+.pad button:active,.action:active{background:#176083}
+.actions{display:flex;justify-content:center;gap:10px;margin-top:15px}
+.action{font-size:13px;padding:12px 20px}
+.message{
+ min-height:48px;margin-top:17px;
+ color:#73eaff;font-size:14px;line-height:1.6
+}
+.overlay{
+ position:fixed;inset:0;background:#050b16dd;
+ display:none;align-items:center;justify-content:center;
+ padding:20px;z-index:5
+}
+.dialog{
+ background:#14273b;border:1px solid #50dfff;
+ border-radius:18px;padding:30px;text-align:center;
+ max-width:350px;width:100%;
+ box-shadow:0 0 40px #00cfff33
+}
+.dialog h2{color:#63eaff}
+.dialog button{
+ background:#1c9dc3;color:white;border:0;
+ border-radius:9px;padding:13px 25px;
+ font-size:15px;cursor:pointer
+}
+@media(max-width:420px){
+ body{padding:12px}
+ h1{font-size:31px}
+ .board{gap:3px;padding:6px}
+ .cell{border-radius:5px}
+}
+</style>
+</head>
+<body>
+<div class="game">
+ <h1>INERTIA</h1>
+ <div class="subtitle">GEM HUNTER · 慣性寶石</div>
+
+ <div class="stats">
+  <div class="stat"><small>關卡 LEVEL</small><strong id="level">1</strong></div>
+  <div class="stat"><small>寶石 GEMS</small><strong id="gems">0/0</strong></div>
+  <div class="stat"><small>步數 MOVES</small><strong id="moves">0</strong></div>
+ </div>
+
+ <div class="board" id="board"></div>
+
+ <div class="message" id="message">
+  收集所有寶石！小心地雷。
+ </div>
+
+ <div class="controls">
+  <p>使用方向鍵、數字鍵盤 1–9，或點擊格子選擇移動方向。</p>
+  <div class="pad">
+   <button onclick="move(-1,-1)">↖</button>
+   <button onclick="move(0,-1)">↑</button>
+   <button onclick="move(1,-1)">↗</button>
+   <button onclick="move(-1,0)">←</button>
+   <button onclick="move(0,0)" disabled>●</button>
+   <button onclick="move(1,0)">→</button>
+   <button onclick="move(-1,1)">↙</button>
+   <button onclick="move(0,1)">↓</button>
+   <button onclick="move(1,1)">↘</button>
+  </div>
+  <div class="actions">
+   <button class="action" onclick="restart()">↻ 重新開始</button>
+   <button class="action" onclick="nextLevel()">下一關 →</button>
+  </div>
+ </div>
+</div>
+
+<div class="overlay" id="overlay">
+ <div class="dialog">
+  <h2 id="resultTitle">完成！</h2>
+  <p id="resultText">恭喜收集所有寶石！</p>
+  <button onclick="closeDialog()">繼續遊戲</button>
+ </div>
+</div>
+
+<script>
+const levels=[
+ {
+  start:[0,0],
+  gems:[[2,0],[5,1],[1,3],[6,4],[3,6]],
+  mines:[[7,0],[4,3],[0,6]],
+  stops:[[3,0],[5,3],[2,5]],
+  walls:[[3,2],[4,2],[4,5],[6,6]]
+ },
+ {
+  start:[0,7],
+  gems:[[2,7],[5,7],[1,4],[6,3],[3,1],[7,0]],
+  mines:[[4,7],[0,3],[5,2],[7,5]],
+  stops:[[3,7],[5,5],[2,2],[6,1]],
+  walls:[[1,1],[1,2],[4,4],[5,4],[3,3]]
+ },
+ {
+  start:[7,7],
+  gems:[[5,7],[2,6],[0,4],[4,3],[7,1],[2,0],[5,0]],
+  mines:[[6,7],[1,5],[3,2],[7,4]],
+  stops:[[3,7],[0,2],[5,3],[2,3],[6,0]],
+  walls:[[4,6],[4,5],[1,3],[6,4],[3,0]]
+ }
+];
+
+let level=0,ball=[0,0],gems=[],mines=[],stops=[],walls=[];
+let moves=0,dead=false,won=false,animating=false;
+
+function loadLevel(){
+ const l=levels[level%levels.length];
+ ball=[...l.start];
+ gems=l.gems.map(p=>[...p]);
+ mines=l.mines.map(p=>[...p]);
+ stops=l.stops.map(p=>[...p]);
+ walls=l.walls.map(p=>[...p]);
+ moves=0;dead=false;won=false;animating=false;
+ document.getElementById('level').textContent=level+1;
+ document.getElementById('message').textContent='收集所有寶石！小心地雷。';
+ render();
+}
+
+function same(a,b){return a[0]===b[0]&&a[1]===b[1]}
+function has(arr,p){return arr.some(v=>same(v,p))}
+function render(){
+ const board=document.getElementById('board');
+ board.innerHTML='';
+ for(let y=0;y<8;y++){
+  for(let x=0;x<8;x++){
+   const p=[x,y],c=document.createElement('div');
+   c.className='cell';
+   if(has(walls,p))c.classList.add('wall');
+   if(has(stops,p))c.classList.add('stop');
+   if(has(gems,p)){
+    c.classList.add('gem');c.textContent='◆';
+   }
+   if(has(mines,p)){
+    c.classList.add('mine');c.textContent='✹';
+   }
+   if(same(ball,p)){
+    c.classList.add('ball');c.innerHTML='<span></span>';
+   }
+   c.addEventListener('click',()=>clickMove(x,y));
+   board.appendChild(c);
+  }
+ }
+ document.getElementById('gems').textContent=
+  (levels[level%levels.length].gems.length-gems.length)+'/'+
+  levels[level%levels.length].gems.length;
+ document.getElementById('moves').textContent=moves;
+}
+
+function clickMove(x,y){
+ if(animating||dead||won)return;
+ const dx=x-ball[0],dy=y-ball[1];
+ if(dx===0&&dy===0)return;
+ move(Math.sign(dx),Math.sign(dy));
+}
+
+function move(dx,dy){
+ if(animating||dead||won)return;
+ if(dx===0&&dy===0)return;
+ animating=true;
+ moves++;
+ let steps=0;
+ let interval=setInterval(()=>{
+  let nx=ball[0]+dx,ny=ball[1]+dy;
+  if(nx<0||nx>=8||ny<0||ny>=8||has(walls,[nx,ny])){
+   finish();return;
+  }
+  ball=[nx,ny];
+  steps++;
+  if(has(mines,ball)){
+   dead=true;finish();
+   document.getElementById('message').textContent='💥 碰到地雷！遊戲結束。';
+   showDialog('遊戲失敗','你碰到了地雷，再試一次吧！');
+   return;
+  }
+  if(has(gems,ball)){
+   gems=gems.filter(g=>!same(g,ball));
+  }
+  render();
+  if(gems.length===0){
+   won=true;finish();
+   document.getElementById('message').textContent='✨ 所有寶石已收集！';
+   showDialog('✨ 關卡完成！','太棒了！你成功收集所有寶石。');
+   return;
+  }
+  if(has(stops,ball)||steps>=8){
+   finish();return;
+  }
+ },85);
+ function finish(){
+  clearInterval(interval);
+  animating=false;
+  render();
+ }
+}
+
+function showDialog(title,text){
+ document.getElementById('resultTitle').textContent=title;
+ document.getElementById('resultText').textContent=text;
+ document.getElementById('overlay').style.display='flex';
+}
+function closeDialog(){
+ document.getElementById('overlay').style.display='none';
+}
+function restart(){
+ closeDialog();loadLevel();
+}
+function nextLevel(){
+ if(!won&&!confirm('確定要跳到下一關？'))return;
+ closeDialog();level++;loadLevel();
+}
+
+document.addEventListener('keydown',e=>{
+ const keys={
+  ArrowUp:[0,-1],ArrowDown:[0,1],
+  ArrowLeft:[-1,0],ArrowRight:[1,0],
+  '1':[-1,1],'2':[0,1],'3':[1,1],
+  '4':[-1,0],'6':[1,0],
+  '7':[-1,-1],'8':[0,-1],'9':[1,-1]
+ };
+ if(keys[e.key]){
+  e.preventDefault();
+  move(...keys[e.key]);
+ }
+});
+
+loadLevel();
+</script>
+</body>
+</html>
