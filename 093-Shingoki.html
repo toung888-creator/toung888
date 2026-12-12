@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>信號旗 Shingoki</title>
+<style>
+*{box-sizing:border-box} body{margin:0;font-family:"PingFang TC","Microsoft JhengHei",sans-serif;color:#2b1a08;background-color:#9a6b3f;background-image:repeating-linear-gradient(90deg, rgba(60,30,5,.14) 0 2px, transparent 2px 18px, rgba(255,220,160,.08) 18px 20px, transparent 20px 42px),repeating-linear-gradient(0deg, rgba(0,0,0,.05) 0 3px, transparent 3px 26px),radial-gradient(ellipse at 20% 10%, rgba(255,225,170,.35), transparent 55%),radial-gradient(ellipse at 85% 90%, rgba(60,30,5,.30), transparent 55%),linear-gradient(180deg,#b08252 0%,#8a5a2e 45%,#6f4420 100%)}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+h1{margin:4px 0 2px;text-align:center;color:#fff7e6;text-shadow:0 2px 0 rgba(60,30,5,.6)} .sub{color:#ffe9c4} .sub{text-align:center;opacity:.85;margin-bottom:10px}
+.card{background:linear-gradient(180deg,#d9b27a,#c69a5e);border:1px solid #7a4d22;box-shadow:0 10px 28px rgba(40,20,0,.35), inset 0 1px 0 rgba(255,255,255,.55);border-radius:16px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.rules{background:rgba(255,248,225,.92);border:1px solid #e8d5a8;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.7;margin-bottom:12px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}
+button,select{border:1px solid #7a4d22;background:linear-gradient(180deg,#fff8e6,#f0d9a8);box-shadow:0 2px 0 #7a4d22;border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer}
+button.primary{background:#2b1a08;color:#fff} button:hover{filter:brightness(.95)}
+#boardWrap{display:flex;justify-content:center}
+svg{background:#f7e8c8;background-image:repeating-linear-gradient(90deg,rgba(150,100,40,.10) 0 2px,transparent 2px 22px);border-radius:12px;box-shadow:inset 0 0 0 2px #c9a86a}
+.cell{fill:#fffdf5;stroke:#d9c48f} .cell:hover{fill:#fff3c9}
+.edge{stroke:#eee;stroke-width:10;stroke-linecap:round;cursor:pointer}
+.edge.on{stroke:#1a7a3a;stroke-width:6} .edge.x{stroke:#d88;stroke-width:4}
+.edgeHit{stroke:transparent;stroke-width:18;cursor:pointer}
+.circleW{fill:#fff;stroke:#111;stroke-width:2.5} .circleB{fill:#111;stroke:#111;stroke-width:2.5}
+.num{font-size:15px;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.numW{fill:#111} .numB{fill:#fff}
+#msg{text-align:center;min-height:24px;font-weight:700;margin-top:8px}
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center}
+#overlay>div{background:linear-gradient(180deg,#fff8e6,#f0d9a8);border:2px solid #7a4d22;padding:26px;border-radius:18px;text-align:center;max-width:360px;box-shadow:0 16px 40px rgba(0,0,0,.4)}
+#overlay h2{font-size:28px;margin:0 0 6px} #finishStats{font-size:15px;line-height:1.8;margin:8px 0 14px} #finishStats b{color:#7a4d22}
+</style></head>
+<body><div class="wrap"><h1>🚩 信號旗 Shingoki</h1><div class="sub">數字珍珠迴路 · 畫一條經過所有圓的環線</div>
+<div class="card"><div class="rules"><b>規則：</b>黑圓必須轉彎，白圓必須直行；圓上數字 = 從該圓向兩側沿環線直行的格數總和（到下一個轉彎為止）。環線封閉、經過所有圓，不分支、不交叉。<br>操作：點兩格之間的邊線切換 無線 → 綠線 → 叉叉；也可拖曳連續畫線。</div>
+<div class="controls"><label>尺寸 <select id="size"><option value="5">5×5 簡單</option><option value="7" selected>7×7 普通</option><option value="9">9×9 困難</option></select></label>
+<label>題型 <select id="ptype"><option value="random">隨機混合</option><option value="walk">不規則游走</option><option value="donut">甜甜圈</option><option value="bump">凹凸變形</option><option value="small">小環・角落</option></select></label>
+<button class="primary" onclick="newGame()">新題目</button><button onclick="check()">檢查</button><button onclick="hint()">提示</button><button onclick="solve()">自動解題</button><button onclick="clearBoard()">清除</button><button onclick="undo()">復原</button></div>
+<div id="boardWrap"><svg id="svg" width="560" height="560"></svg></div>
+<div id="msg"></div><div style="text-align:center;font-size:13px;opacity:.75">自動解題速度：<input type="range" id="speed" min="100" max="1000" value="500"> <span id="speedLab">0.5s/步</span></div>
+</div></div>
+<div id="overlay"><div><div style="font-size:48px">🏁🚩</div><h2>🎉 完成！</h2><p>你畫出了正確的信號旗環線！</p><div id="finishStats"></div><button class="primary" onclick="closeOverlay()">留在棋盤欣賞一下</button> <button onclick="closeOverlay();newGame()">下一題</button></div></div>
+<script>
+let N=7, clues={}, solution=new Set(), state={}, history=[], drawing=null, drawVal=null, startTime=Date.now(), solved=false;
+function fmtTime(ms){let s=Math.floor(ms/1000); return (s>=60? Math.floor(s/60)+'分'+(s%60)+'秒' : s+'秒');}
+function showFinish(){ if(solved) return; solved=true; let el=document.getElementById('finishStats'); if(el) el.innerHTML='題型：<b>'+({walk:'不規則游走',donut:'甜甜圈',bump:'凹凸變形',small:'小環・角落'}[window._loopType]||'混合')+'</b><br>環線：<b>'+solution.size+' 段</b> · 珍珠：<b>'+Object.keys(clues).length+' 顆</b><br>用時：<b>'+fmtTime(Date.now()-startTime)+'</b>'; document.getElementById('msg').textContent='✅ 正確！完成！'; document.getElementById('overlay').style.display='flex'; }
+const svg=document.getElementById('svg');
+// preset loops: list of [r,c] cell coords in order (cycle)
+function rectLoop(n, inset=0){let a=[];for(let c=inset;c<n-inset;c++)a.push([inset,c]);for(let r=inset+1;r<n-inset;r++)a.push([r,n-1-inset]);for(let c=n-2-inset;c>=inset;c--)a.push([n-1-inset,c]);for(let r=n-2-inset;r>inset;r--)a.push([r,inset]);return a;}
+function loopA(n){let a=rectLoop(n,0); // add dent: replace top edge segment with inward bump - simple variant by swapping
+ // variant: make inner notch on 7/9 by using rect inset 1 combined? keep rect for reliability, rotate/shift randomly
+ return a;}
+function makeLoop(n){
+  let type=document.getElementById('ptype')?.value||'random';
+  if(type==='random'){let a=['walk','donut','bump','small']; type=a[Math.floor(Math.random()*a.length)];}
+  window._loopType=type;
+  if(type==='donut' && n>=7) return donutLoop(n);
+  if(type==='walk'){let w=walkLoop(n); if(w) return w;}
+  if(type==='small') return bumpLoop(n,true);
+  return bumpLoop(n,false);
+}
+function donutLoop(n){
+  let mid=Math.floor(n/2), top=2, bot=n-3, L=2, R=n-3; let loop=[];
+  for(let c=mid+1;c<n;c++) loop.push([0,c]);
+  for(let r=1;r<n;r++) loop.push([r,n-1]);
+  for(let c=n-2;c>=0;c--) loop.push([n-1,c]);
+  for(let r=n-2;r>=1;r--) loop.push([r,0]);
+  for(let c=0;c<=mid;c++) loop.push([0,c]);
+  loop.push([1,mid]); loop.push([2,mid]);
+  for(let c=mid-1;c>=L;c--) loop.push([top,c]);
+  for(let r=top+1;r<=bot;r++) loop.push([r,L]);
+  for(let c=L+1;c<=R;c++) loop.push([bot,c]);
+  for(let r=bot-1;r>=top;r--) loop.push([r,R]);
+  for(let c=R-1;c>=mid+1;c--) loop.push([top,c]);
+  loop.push([1,mid+1]); return loop;
+}
+function walkLoop(n){
+  for(let attempt=0; attempt<300; attempt++){
+    let sr=1+Math.floor(Math.random()*(n-2)), sc=1+Math.floor(Math.random()*(n-2));
+    let path=[[sr,sc]], seen=new Set([sr+','+sc]); let cur=[sr,sc];
+    for(let step=0; step<60; step++){
+      let dirs=[[1,0],[-1,0],[0,1],[0,-1]].sort(()=>Math.random()-0.5); let moved=false;
+      for(let d of dirs){ let nr=cur[0]+d[0], nc=cur[1]+d[1];
+        if(nr<0||nr>=n||nc<0||nc>=n) continue;
+        if(nr===sr && nc===sc && path.length>=12) return path;
+        if(seen.has(nr+','+nc)) continue;
+        let cnt=0; for(let d2 of [[1,0],[-1,0],[0,1],[0,-1]]){ if(seen.has((nr+d2[0])+','+(nc+d2[1]))) cnt++; }
+        if(cnt>=3) continue;
+        path.push([nr,nc]); seen.add(nr+','+nc); cur=[nr,nc]; moved=true; break; }
+      if(!moved) break;
+      if(path.length>=14 && Math.abs(cur[0]-sr)+Math.abs(cur[1]-sc)===1 && Math.random()<0.25) return path;
+    }
+  } return null;
+}
+function bumpLoop(n, small){
+  let r0,c0,r1,c1;
+  if(small){ r0=Math.floor(Math.random()*2); c0=Math.floor(Math.random()*2); let h=3+Math.floor(Math.random()*3), w=3+Math.floor(Math.random()*3); r1=Math.min(n-1,r0+h-1); c1=Math.min(n-1,c0+w-1); }
+  else { r0=Math.floor(Math.random()*3); c0=Math.floor(Math.random()*3); r1=n-1-Math.floor(Math.random()*2); c1=n-1-Math.floor(Math.random()*2); if(r1-r0<3){r0=0;r1=n-1} if(c1-c0<3){c0=0;c1=n-1} }
+  let loop=[]; for(let c=c0;c<=c1;c++) loop.push([r0,c]); for(let r=r0+1;r<=r1;r++) loop.push([r,c1]); for(let c=c1-1;c>=c0;c--) loop.push([r1,c]); for(let r=r1-1;r>r0;r--) loop.push([r,c0]);
+  let target = small ? 10+Math.floor(Math.random()*10) : n<=5 ? 14+Math.floor(Math.random()*8) : n===7 ? 24+Math.floor(Math.random()*16) : 32+Math.floor(Math.random()*24);
+  for(let iter=0; iter<500 && loop.length<target; iter++){
+    let inset=new Set(loop.map(x=>x.join(','))); let ops=[];
+    for(let i=0;i<loop.length;i++){ let A=loop[i], B=loop[(i+1)%loop.length]; let e=[B[0]-A[0], B[1]-A[1]];
+      for(let s of [1,-1]){ let perp=[-e[1]*s, e[0]*s]; let D=[A[0]+perp[0], A[1]+perp[1]], C=[B[0]+perp[0], B[1]+perp[1]];
+        if(D[0]<0||D[0]>=n||D[1]<0||D[1]>=n||C[0]<0||C[0]>=n||C[1]<0||C[1]>=n) continue;
+        if(inset.has(D.join(','))||inset.has(C.join(','))) continue; ops.push({i,D,C}); } }
+    if(!ops.length) break; let op=ops[Math.floor(Math.random()*ops.length)];
+    loop=loop.slice(0,op.i+1).concat([op.D,op.C], loop.slice(op.i+1));
+  }
+  let k=Math.floor(Math.random()*loop.length); loop=loop.slice(k).concat(loop.slice(0,k));
+  if(Math.random()<0.5) loop.reverse(); return loop;
+}
+function key(a,b){let s=[a,b].sort((x,y)=>x[0]-y[0]||x[1]-y[1]);return s[0].join(',')+'|'+s[1].join(',');}
+function edgeKey(r1,c1,r2,c2){return key([r1,c1],[r2,c2]);}
+function computeClues(loop){
+ clues={}; solution=new Set();
+ let L=loop.length;
+ for(let i=0;i<L;i++){let a=loop[(i-1+L)%L], b=loop[i], c=loop[(i+1)%L]; solution.add(edgeKey(a[0],a[1],b[0],b[1])); solution.add(edgeKey(b[0],b[1],c[0],c[1]));}
+ // for each cell on loop, compute straight lengths
+ for(let i=0;i<L;i++){
+   let b=loop[i];
+   let dirF=[loop[(i+1)%L][0]-b[0], loop[(i+1)%L][1]-b[1]];
+   let dirB=[loop[(i-1+L)%L][0]-b[0], loop[(i-1+L)%L][1]-b[1]];
+   function run(startIdx, dir){
+     let cnt=0, cur=startIdx;
+     while(true){let nxt=(cur+ (dir===1?1:-1) + L)%L; let cell=loop[cur]; let next=loop[nxt];
+       let d=[next[0]-cell[0], next[1]-cell[1]]; if(d[0]!==dir[0]||d[1]!==dir[1]) break; cnt++; cur=nxt; if(cnt>L) break;}
+     return cnt;
+   }
+   // run length in forward direction starting at b: count edges until turn
+   function runFrom(idx, step){
+     let cnt=0, cur=idx, d=[loop[(idx+step+L)%L][0]-loop[idx][0], loop[(idx+step+L)%L][1]-loop[idx][1]];
+     while(true){let nxt=(cur+step+L)%L; let cell=loop[cur], next=loop[nxt]; let dd=[next[0]-cell[0], next[1]-cell[1]]; if(dd[0]!==d[0]||dd[1]!==d[1]) break; cnt++; cur=nxt;}
+     return cnt;
+   }
+   let f=runFrom(i,1), bk=runFrom(i,-1);
+   let isTurn = !(dirF[0]===-dirB[0] && dirF[1]===-dirB[1]);
+   // place clue with prob, always place turns and some straights
+   let mode=window._clueMode||'mix'; let _dens = window._clueDensity ?? 0.7; let keep = Math.random()<_dens || isTurn; if(mode==='black' && !isTurn) keep = Math.random()<0.15; if(mode==='white' && isTurn) keep = Math.random()<0.35; if(mode==='sparse') keep = isTurn || Math.random()<0.18; if(keep){
+     clues[b.join(',')]={color:isTurn?'B':'W', num:f+bk, r:b[0], c:b[1]};
+   }
+ }
+}
+function newGame(){
+ N=parseInt(document.getElementById('size').value);
+ window._clueDensity = N<=5 ? 0.65+Math.random()*0.25 : N===7 ? 0.45+Math.random()*0.35 : 0.35+Math.random()*0.35; window._clueMode = ['mix','mix','black','white','sparse'][Math.floor(Math.random()*5)]; let loop=makeLoop(N); computeClues(loop); state={}; history=[]; solved=false; startTime=Date.now(); document.getElementById('overlay').style.display='none';
+ document.getElementById('msg').textContent='【'+({walk:'不規則游走',donut:'甜甜圈',bump:'凹凸變形',small:'小環・角落'}[window._loopType]||'混合')+'】環線 '+loop.length+' 格 · 珍珠 '+Object.keys(clues).length+' 顆 · 線索:'+({mix:'混合',black:'黑多',white:'白多',sparse:'稀疏'}[window._clueMode]||'混合'); drawBoard();
+}
+function cellCenter(r,c){let m=36, s=(560-72)/(N); return [m+c*s+s/2, m+r*s+s/2];}
+function drawBoard(){
+ let s=(560-72)/N, m=36; let h='';
+ for(let r=0;r<N;r++) for(let c=0;c<N;c++){let [x,y]=cellCenter(r,c); h+=`<rect class="cell" x="${m+c*s}" y="${m+r*s}" width="${s}" height="${s}"/>`;}
+ // edges: horizontal between cells, vertical between cells
+ for(let r=0;r<N;r++) for(let c=0;c<N-1;c++){let [x1,y1]=cellCenter(r,c),[x2,y2]=cellCenter(r,c+1); let k=edgeKey(r,c,r,c+1); h+=edgeSVG(x1,y1,x2,y2,k);}
+ for(let r=0;r<N-1;r++) for(let c=0;c<N;c++){let [x1,y1]=cellCenter(r,c),[x2,y2]=cellCenter(r+1,c); let k=edgeKey(r,c,r+1,c); h+=edgeSVG(x1,y1,x2,y2,k);}
+ // circles
+ for(let k in clues){let cl=clues[k]; let [x,y]=cellCenter(cl.r,cl.c); let cls=cl.color==='B'?'circleB':'circleW'; h+=`<circle class="${cls}" cx="${x}" cy="${y}" r="16"/><text class="num ${cl.color==='B'?'numB':'numW'}" x="${x}" y="${y}">${cl.num}</text>`;}
+ svg.innerHTML=h;
+ // bind
+ svg.querySelectorAll('.edgeHit').forEach(el=>{el.addEventListener('pointerdown',e=>{e.preventDefault(); let k=el.dataset.k; let cur=state[k]||0; let nv=cur===0?1:(cur===1?2:0); pushHist(); state[k]=nv; if(nv===0) delete state[k]; drawing=true; drawVal=nv; drawBoard();});
+   el.addEventListener('pointerenter',e=>{if(drawing){let k=el.dataset.k; if(state[k]!==drawVal){state[k]=drawVal; if(drawVal===0) delete state[k]; drawBoard();}}});
+ });
+ document.addEventListener('pointerup',()=>{ drawing=false; if(!solved && Object.keys(state).length){ check(true); } },{once:true});
+}
+function edgeSVG(x1,y1,x2,y2,k){let v=state[k]||0; let cls=v===1?'edge on':(v===2?'edge x':'edge'); return `<line class="${cls}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><line class="edgeHit" data-k="${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;}
+function pushHist(){history.push(JSON.stringify(state)); if(history.length>200) history.shift();}
+function undo(){if(history.length){state=JSON.parse(history.pop()); solved=false; drawBoard(); check(true);}}
+function clearBoard(){pushHist(); state={}; drawBoard(); document.getElementById('msg').textContent='';}
+function getOnEdges(){return new Set(Object.keys(state).filter(k=>state[k]===1));}
+function check(silent){
+ let on=getOnEdges(); let errs=[];
+ // degree + coverage
+ let deg={};
+ on.forEach(k=>{let [a,b]=k.split('|').map(s=>s.split(',').map(Number)); deg[a]= (deg[a]||0)+1; deg[b]=(deg[b]||0)+1;});
+ for(let k in clues){let cl=clues[k]; let d=deg[k]||0; if(d!==2) errs.push(`圓 (${cl.r+1},${cl.c+1}) 應有 2 條線`);}
+ // check all cells degree 0 or 2 and single cycle
+ for(let k in deg){if(deg[k]!==2) errs.push(`格 (${k}) 分支或斷線`);}
+ // turn/straight + number
+ for(let k in clues){let cl=clues[k]; if((deg[k]||0)!==2) continue;
+   let neigh=[]; on.forEach(ek=>{let [a,b]=ek.split('|'); if(a===k) neigh.push(b); if(b===k) neigh.push(a);});
+   let dirs=neigh.map(s=>s.split(',').map(Number)).map(p=>[p[0]-cl.r,p[1]-cl.c]);
+   let straight=(dirs[0][0]===-dirs[1][0] && dirs[0][1]===-dirs[1][1]);
+   if(cl.color==='B' && straight) errs.push(`黑圓 (${cl.r+1},${cl.c+1}) 必須轉彎`);
+   if(cl.color==='W' && !straight) errs.push(`白圓 (${cl.r+1},${cl.c+1}) 必須直行`);
+   // number: walk both ways counting until turn
+   function runLen(startKey, dir){
+     let cnt=0, curKey=startKey, curDir=dir;
+     while(true){let cur=curKey.split(',').map(Number); let nxt=[cur[0]+curDir[0],cur[1]+curDir[1]]; let nk=nxt.join(','); let ek=edgeKey(cur[0],cur[1],nxt[0],nxt[1]); if(!on.has(ek)) break; cnt++;
+       let others=[]; on.forEach(e2=>{let [a,b]=e2.split('|'); if(a===nk) others.push(b); if(b===nk) others.push(a);});
+       if(others.length!==2) break;
+       let ndirs=others.map(s=>s.split(',').map(Number)).map(pp=>[pp[0]-nxt[0],pp[1]-nxt[1]]);
+       let isStraight=(ndirs[0][0]===-ndirs[1][0] && ndirs[0][1]===-ndirs[1][1]);
+       if(!isStraight) break;
+       curKey=nk; if(cnt>60) break;}
+     return cnt;
+   }
+   let sum=runLen(k,dirs[0])+runLen(k,dirs[1]);
+   if(sum!==cl.num) errs.push(`圓 (${cl.r+1},${cl.c+1}) 數字應為 ${cl.num}，目前 ${sum}`);
+ }
+ if(errs.length===0){ let cells=Object.keys(deg); let start=cells[0]; let seen=new Set([start]); let stack=[start]; while(stack.length){ let cur=stack.pop(); on.forEach(ek=>{ let [a,b]=ek.split('|'); let nb=null; if(a===cur) nb=b; else if(b===cur) nb=a; if(nb && !seen.has(nb)){seen.add(nb); stack.push(nb);} }); } if(seen.size!==cells.length) errs.push('環線必須是單一圈，不能分成兩個小圈'); }
+ let ok=errs.length===0;
+ if(!silent) document.getElementById('msg').textContent= ok?'✅ 正確！':('❌ '+errs.slice(0,3).join('；')+(errs.length>3?` 等共 ${errs.length} 處`:''));
+ if(ok) showFinish();
+ return ok;
+}
+function hint(){
+ // find a solution edge not yet on, or a wrong edge
+ for(let k of solution){if(state[k]!==1){pushHist(); state[k]=1; drawBoard(); document.getElementById('msg').textContent='已提示一條正確的線'; return;}}
+ for(let k in state){if(state[k]===1 && !solution.has(k)){pushHist(); delete state[k]; drawBoard(); document.getElementById('msg').textContent='已移除一條錯誤的線'; return;}}
+ document.getElementById('msg').textContent='已經完成！'; check();
+}
+let solving=false;
+async function solve(){
+ if(solving) return; solving=true; pushHist(); state={}; drawBoard();
+ let arr=[...solution]; let speed=parseInt(document.getElementById('speed').value);
+ for(let k of arr){state[k]=1; drawBoard(); await new Promise(r=>setTimeout(r,speed));}
+ solving=false; check();
+}
+function closeOverlay(){document.getElementById('overlay').style.display='none';}
+document.getElementById('speed').addEventListener('input',e=>{document.getElementById('speedLab').textContent=(e.target.value/1000).toFixed(1)+'s/步';});
+document.getElementById('size').addEventListener('change',newGame);
+document.getElementById('ptype').addEventListener('change',newGame);
+newGame();
+</script></body></html>
