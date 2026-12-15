@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>數字入鍋 Yosenabe</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;color:#3a2612;background-color:#8a6238;background-image:repeating-linear-gradient(93deg,rgba(0,0,0,.10) 0 2px,transparent 2px 9px),repeating-linear-gradient(87deg,rgba(255,235,190,.10) 0 3px,transparent 3px 22px),linear-gradient(180deg,#9a6f42,#7d5a33)}
+header{max-width:980px;margin:0 auto;padding:18px 14px 6px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+h1{margin:0;font-size:28px;color:#ffeecf;text-shadow:0 1px 0 rgba(0,0,0,.35)}.sub{color:#f0d9ac;font-size:13px}
+.controls{display:flex;gap:8px;flex-wrap:wrap}button,select{border:1px solid #6b4a26;background-color:#c9a06a;background-image:repeating-linear-gradient(93deg,rgba(0,0,0,.08) 0 2px,transparent 2px 10px);color:#3a2612;padding:9px 12px;border-radius:10px;cursor:pointer;font-size:14px;box-shadow:0 1px 0 rgba(255,240,200,.5) inset}
+button.primary{background-color:#5d3f1e;background-image:repeating-linear-gradient(93deg,rgba(0,0,0,.15) 0 2px,transparent 2px 10px);color:#ffeecf;border-color:#3a2612}button.off{opacity:.6}
+main{max-width:980px;margin:0 auto;padding:8px 14px 28px;display:grid;grid-template-columns:1fr 300px;gap:16px}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+.boardCard{background-color:#d9b382;background-image:repeating-linear-gradient(90deg,rgba(120,75,30,.12) 0 2px,transparent 2px 14px),repeating-linear-gradient(90deg,rgba(255,240,200,.18) 0 3px,transparent 3px 30px);border:2px solid #6b4a26;border-radius:16px;padding:14px;box-shadow:0 4px 18px rgba(0,0,0,.3)}
+#board{width:100%;aspect-ratio:1;background-color:#eecf9d;background-image:repeating-linear-gradient(90deg,rgba(120,75,30,.08) 0 2px,transparent 2px 18px);border:2px solid #4a2f14;border-radius:6px;display:grid;position:relative;touch-action:none;user-select:none}
+.cell{border:1px solid #b08a58;position:relative;display:flex;align-items:center;justify-content:center}
+.cell.gray{background-color:#8a7a66;background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.12) 0 2px,transparent 2px 12px)}
+.circle{aspect-ratio:1/1;border-radius:50%;background:#fff6dd;border:3px solid #3a2612;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:22px;z-index:3;cursor:grab;box-shadow:0 2px 0 #999}
+.circle.sel{outline:4px solid #ff9f1a}.circle.placed{outline:3px solid #2a9d8f;outline-offset:-1px}
+.cell.dragHover{outline:4px solid #2a9d8f;outline-offset:-2px;background:#d8f3ef!important}
+.target{outline:4px dashed #e63946;outline-offset:-4px}
+.pathH{position:absolute;height:6px;background:#2a9d8f;left:0;right:0;top:50%;transform:translateY(-50%);z-index:1}
+.pathV{position:absolute;width:6px;background:#2a9d8f;top:0;bottom:0;left:50%;transform:translateX(-50%);z-index:1}
+.side{background-color:#d9b382;background-image:repeating-linear-gradient(90deg,rgba(120,75,30,.12) 0 2px,transparent 2px 14px),repeating-linear-gradient(90deg,rgba(255,240,200,.18) 0 3px,transparent 3px 30px);border:2px solid #6b4a26;border-radius:16px;padding:16px;height:fit-content}
+.side h3{margin:0 0 8px}.side p{font-size:14px;line-height:1.7;color:#4a3018;margin:6px 0}
+.legend{font-size:13px;background:rgba(255,240,200,.55);padding:10px;border-radius:10px}
+#msg{font-weight:800;min-height:24px;color:#2a7a4b}.err{color:#c0392b!important}
+.zones{margin-top:10px}.zoneRow{display:flex;justify-content:space-between;padding:7px 8px;border-bottom:1px dashed #ddd;font-size:14px}
+.ok{color:#2a7a4b;font-weight:800}.bad{color:#c0392b;font-weight:800}
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:50}
+#overlay>div{background-color:#e8c99a;background-image:repeating-linear-gradient(90deg,rgba(120,75,30,.12) 0 2px,transparent 2px 14px);border:2px solid #6b4a26;padding:26px;border-radius:18px;text-align:center;max-width:340px}
+#ghost{position:fixed;pointer-events:none;z-index:999;display:none;border-radius:50%;background:#fff;border:3px solid #222;align-items:center;justify-content:center;font-weight:900;font-size:22px;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+</style></head>
+<body><div id="ghost"></div>
+<header><div><h1>🍲 數字入鍋 <span style="font-size:15px">Yosenabe</span></h1><div class="sub">把每個數字圓圈沿直線移入灰區 · 數字是重量，不是距離</div></div>
+<div class="controls"><select id="diff"><option value="easy">簡單 · 3 鍋 · 6 圓圈</option><option value="mid" selected>中等 · 4 鍋 · 8 圓圈</option><option value="hard">困難 · 5 鍋 · 10 圓圈</option></select><button id="newBtn" class="primary">開新題目</button><button id="solveBtn">自動解答</button><button id="clearBtn">清除全部</button><button id="soundBtn">🔊 音效開</button></div></header>
+<main><div class="boardCard"><div id="board"></div><div style="display:flex;justify-content:space-between;margin-top:10px;font-size:13px;color:#777"><span>點選圓圈 → 點選終點 &nbsp;|&nbsp; 拖曳亦可</span><span id="stat"></span></div><div id="msg"></div></div>
+<aside class="side"><h3>怎麼玩</h3><p>1. 每個圓圈只能 <b>橫向或縱向直線</b> 移入灰區。</p><p>2. 圓圈數字是 <b>重量</b>，不是移動距離。</p><p>3. 路徑 <b>不能交叉、重疊、共用終點</b>，也不能經過其他圓圈的原始位置；可以穿過灰區。</p><p>4. 鍋與鍋 <b>不能相連</b>（含斜角相碰），彼此至少隔一格。鍋的形狀不固定，有 L 形、T 形、S 形、曲折形等。每個灰區至少接收一個圓圈。有角標總數的灰區，重量和必須等於該數；無總數不限。</p><p>5. 入鍋後，圓圈會 <b>維持原圖</b>顯示在鍋裡，不會變成紅點；起點留一個虛線空圈。<b>輕點已入鍋的圓圈</b> 或 <b>長按它</b> 可清除該路徑；<b>走錯也可以直接把圓圈拖回起點的虛線空圈</b>，一樣會拉回原位。</p><div class="legend">💡 提示：先看有總數的灰區，用重量湊數；直線被擋住時，換一個同排 / 同欄的終點。</div><div class="zones" id="zones"></div></aside></main>
+<div id="overlay"><div><h2>🎉 完成！</h2><p>所有圓圈都正確入鍋了。</p><button class="primary" onclick="document.getElementById('overlay').style.display='none'">留在棋盤欣賞一下</button> <button id="againBtn">再來一題</button></div></div>
+<script>
+let N=9, circles=[], zones=[], paths=new Map(), selected=null, pressTimer=null;
+let drag=null, suppressClick=false, hoverCell=null;
+const board=document.getElementById('board'), msg=document.getElementById('msg');
+function rnd(a,b){return a+Math.floor(Math.random()*(b-a+1))}
+function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+const key=(x,y)=>x+','+y;
+let soundOn=true, audioCtx=null;
+function tone(freq,dur,type,vol,delay,slideTo){
+  if(!soundOn) return;
+  try{
+    if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') audioCtx.resume();
+    const t0=audioCtx.currentTime+(delay||0);
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type||'sine'; o.frequency.setValueAtTime(freq,t0);
+    if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo,t0+dur);
+    g.gain.setValueAtTime(0.0001,t0);
+    g.gain.exponentialRampToValueAtTime(vol||0.15,t0+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t0); o.stop(t0+dur+0.02);
+  }catch(e){}
+}
+const sfx={
+  select(){ tone(660,0.08,'sine',0.12); },
+  place(){ tone(880,0.1,'sine',0.15); tone(1320,0.14,'sine',0.13,0.08); },
+  back(){ tone(520,0.12,'sine',0.12,0,260); },
+  error(){ tone(180,0.16,'sawtooth',0.07); },
+  win(){ [523,659,784,1047].forEach((f,i)=>tone(f,0.18,'sine',0.15,i*0.11)); },
+  newGame(){ tone(440,0.08,'triangle',0.12); tone(660,0.1,'triangle',0.12,0.07); },
+  click(){ tone(500,0.05,'sine',0.07); }
+};
+function pathCells(c,tx,ty){let cells=[],cx=c.x,cy=c.y;while(!(cx===tx&&cy===ty)){cx+=Math.sign(tx-cx);cy+=Math.sign(ty-cy);cells.push([cx,cy]);}return cells;}
+function zoneOf(x,y){return zones.findIndex(z=>z.cells.some(c=>c[0]===x&&c[1]===y));}
+function pathOk(id,tx,ty,assign){
+  const c=circles[id];
+  if(!(tx===c.x||ty===c.y)) return false;
+  if(zoneOf(tx,ty)<0) return false;
+  const cells=pathCells(c,tx,ty);
+  const origins=new Set(circles.map(o=>key(o.x,o.y)));
+  if(cells.slice(0,-1).some(([x,y])=>origins.has(key(x,y)))) return false;
+  for(let [oid,p] of assign){ if(oid===id) continue; const oc=circles[oid];
+    const ocells=pathCells(oc,p.tx,p.ty);
+    if(cells.some(([x,y])=>ocells.some(([ox,oy])=>ox===x&&oy===y))) return false;
+  }
+  return true;
+}
+function solve(){
+  const order=circles.map(c=>c.id);
+  const candCount=id=>{const c=circles[id];let n=0;for(const z of zones)for(const [x,y] of z.cells)if((x===c.x||y===c.y))n++;return n;};
+  order.sort((a,b)=>candCount(a)-candCount(b));
+  const assign=new Map();
+  function zoneSum(zi){let s=0;for(const [id,p] of assign)if(zoneOf(p.tx,p.ty)===zi)s+=circles[id].w;return s;}
+  function zoneCnt(zi){let n=0;for(const p of assign.values())if(zoneOf(p.tx,p.ty)===zi)n++;return n;}
+  function dfs(i){
+    if(i===order.length){ return zones.every((z,zi)=>zoneCnt(zi)>=1&&(z.total==null||zoneSum(zi)===z.total)); }
+    const id=order[i], c=circles[id];
+    const cands=[];
+    for(const z of zones)for(const [x,y] of z.cells)if(x===c.x||y===c.y)cands.push([x,y]);
+    shuffle(cands);
+    for(const [tx,ty] of cands){
+      if([...assign.values()].some(p=>p.tx===tx&&p.ty===ty)) continue;
+      if(!pathOk(id,tx,ty,assign)) continue;
+      assign.set(id,{tx,ty});
+      const zi=zoneOf(tx,ty);
+      let ok=true;
+      if(zones[zi].total!=null && zoneSum(zi)>zones[zi].total) ok=false;
+      if(ok){
+        const remaining=order.length-i-1;
+        const emptyZones=zones.filter((z,zj)=>zoneCnt(zj)===0).length;
+        if(emptyZones>remaining) ok=false;
+        if(ok){ for(let zj=0;zj<zones.length;zj++){ if(zones[zj].total!=null && zoneSum(zj)<zones[zj].total){ const need=zones[zj].total-zoneSum(zj); const rest=order.slice(i+1).map(rid=>circles[rid].w).sort((a,b)=>a-b); let acc=0,can=false; for(const w of rest){acc+=w; if(acc>=need){can=true;break;}} if(!can){ok=false;break;} } } }
+      }
+      if(ok && dfs(i+1)) return true;
+      assign.delete(id);
+    }
+    return false;
+  }
+  return dfs(0)?assign:null;
+}
+function makeShapeCells(){
+  const templates=[
+    [[0,0],[0,1],[0,2],[1,2]],[[0,0],[0,1],[0,2],[1,2],[2,2]],
+    [[0,0],[1,0],[2,0],[1,1]],[[0,0],[1,0],[2,0],[1,1],[1,2]],
+    [[1,0],[2,0],[0,1],[1,1]],[[0,0],[1,0],[1,1],[2,1]],
+    [[0,0],[0,1],[1,1],[1,2]],[[0,0],[1,0],[1,1],[2,1]],
+    [[0,0],[0,1],[0,2],[1,0],[1,2]],[[0,0],[1,0],[2,0],[2,1],[2,2]],
+    [[0,0],[1,0],[1,1],[1,2],[2,2]],[[0,0],[0,1],[1,1],[2,1],[2,0]]
+  ];
+  const ox=rnd(0,N-1), oy=rnd(0,N-1);
+  if(Math.random()<0.35){
+    let pts=templates[rnd(0,templates.length-1)].map(p=>[...p]);
+    if(Math.random()<0.5) pts=pts.map(([x,y])=>[-x,y]);
+    const rot=rnd(0,3); for(let r=0;r<rot;r++) pts=pts.map(([x,y])=>[-y,x]);
+    const minX=Math.min(...pts.map(p=>p[0])), minY=Math.min(...pts.map(p=>p[1]));
+    const cells=pts.map(([x,y])=>[ox+x-minX, oy+y-minY]);
+    if(cells.every(([x,y])=>x>=0&&y>=0&&x<N&&y<N)) return cells;
+  }
+  const target=rnd(3,5);
+  let cells=[[ox,oy]];
+  const has=(x,y)=>cells.some(c=>c[0]===x&&c[1]===y);
+  let guard=0;
+  while(cells.length<target && guard++<200){
+    const frontier=[];
+    for(const [x,y] of cells) for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=x+dx, ny=y+dy;
+      if(nx>=0&&ny>=0&&nx<N&&ny<N&&!has(nx,ny)) frontier.push([nx,ny]);
+    }
+    if(!frontier.length) break;
+    cells.push(frontier[rnd(0,frontier.length-1)]);
+  }
+  return cells.length>=3?cells:null;
+}
+function tryGenOnce(cnt,nz){
+  zones=[]; let tries=0;
+  while(zones.length<nz && tries<4000){ tries++;
+    const cells=makeShapeCells(); if(!cells) continue;
+    const tooClose=zones.some(z=>cells.some(([x,y])=>z.cells.some(([ox,oy])=>Math.max(Math.abs(x-ox),Math.abs(y-oy))<=1)));
+    if(tooClose) continue;
+    cells.sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+    zones.push({total:null,cells});
+  }
+  if(zones.length<nz) return false;
+  circles=[]; const usedTargets=new Set(), usedOrigins=new Set(), usedPath=new Set();
+  const zoneOrder=shuffle(zones.map((_,i)=>i));
+  for(let k=0;k<cnt;k++){
+    const zi = k<zones.length ? zoneOrder[k] : zoneOrder[rnd(0,zones.length-1)];
+    const z=zones[zi];
+    let placed=false;
+    for(let att=0;att<400 && !placed;att++){
+      const [tx,ty]=z.cells[rnd(0,z.cells.length-1)];
+      if(usedTargets.has(key(tx,ty))) continue;
+      const dirs=shuffle([[1,0],[-1,0],[0,1],[0,-1]]); const d=dirs[0];
+      const dist=rnd(1,4); const sx=tx+d[0]*dist, sy=ty+d[1]*dist;
+      if(sx<0||sy<0||sx>=N||sy>=N) continue;
+      if(zoneOf(sx,sy)>=0) continue;
+      if(usedOrigins.has(key(sx,sy))) continue;
+      const cand={x:sx,y:sy,w:0,id:circles.length};
+      const cells=pathCells(cand,tx,ty);
+      if(cells.some(([x,y])=>usedPath.has(key(x,y)))) continue;
+      if(usedPath.has(key(sx,sy))) continue;
+      if(cells.slice(0,-1).some(([x,y])=>usedOrigins.has(key(x,y)))) continue;
+      cand.w=rnd(1,9); circles.push(cand);
+      usedTargets.add(key(tx,ty)); usedOrigins.add(key(sx,sy));
+      cells.forEach(([x,y])=>usedPath.add(key(x,y)));
+      placed=true;
+    }
+    if(!placed) return false;
+  }
+  zones.forEach(z=>z.total=null);
+  const sol=solve();
+  if(!sol) return false;
+  zones.forEach((z,zi)=>{ let s=0; for(const [id,p] of sol) if(zoneOf(p.tx,p.ty)===zi) s+=circles[id].w; z.total=s; });
+  if(zones.length>1 && Math.random()<0.7) zones[rnd(0,zones.length-1)].total=null;
+  if(!solve()) return false;
+  return true;
+}
+function gen(){
+  const diff=document.getElementById('diff').value;
+  const cnt= diff==='easy'?6: diff==='hard'?10:8;
+  const nz= diff==='easy'?3: diff==='hard'?5:4;
+  let ok=false;
+  for(let r=0;r<300 && !ok;r++) ok=tryGenOnce(cnt,nz);
+  if(!ok){ msg.textContent='生成失敗，請再按一次開新題目'; msg.className='err'; sfx.error(); return; }
+  paths=new Map(); selected=null; render(); updateZones();
+}
+function render(){
+  board.style.gridTemplateColumns=`repeat(${N},1fr)`; board.style.gridTemplateRows=`repeat(${N},1fr)`;
+  board.innerHTML='';
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+    const d=document.createElement('div'); d.className='cell'; d.dataset.x=x; d.dataset.y=y;
+    const z=zoneOf(x,y);
+    if(z>=0){ d.classList.add('gray'); const anchor=zones[z].cells[0]; if(x===anchor[0]&&y===anchor[1]){ const s=document.createElement('span'); s.style.cssText='position:absolute;left:2px;top:1px;font-size:20px;font-weight:900;color:#e63946;background:rgba(255,255,255,.88);padding:0 4px;border-radius:4px;line-height:1.15;z-index:4'; s.textContent=zones[z].total!=null?'Σ'+zones[z].total:''; d.appendChild(s);} }
+    for(let [id,p] of paths){ const c=circles[id]; if(!c) continue; if(c.x===p.tx||c.y===p.ty){ const between=(c.x===p.tx)?(y>Math.min(c.y,p.ty)&&y<Math.max(c.y,p.ty)&&x===c.x):(x>Math.min(c.x,p.tx)&&x<Math.max(c.x,p.tx)&&y===c.y); if(between){ const bar=document.createElement('div'); bar.className=(c.x===p.tx)?'pathV':'pathH'; d.appendChild(bar);} } }
+    if(selected!=null){ const c=circles[selected]; if(c && x===c.x&&y===c.y) d.style.outline='3px solid #ff9f1a'; if(c && (x===c.x||y===c.y) && zoneOf(x,y)>=0) d.classList.add('target'); }
+    d.addEventListener('click',()=>onCell(x,y));
+    board.appendChild(d);
+  }
+  circles.forEach(c=>{
+    const placed=paths.get(c.id);
+    const dx=placed?placed.tx:c.x, dy=placed?placed.ty:c.y;
+    if(placed){ const om=document.createElement('div'); om.title='原始位置：拖回這裡可拉回原位'; om.style.cssText=`position:absolute;left:calc(${c.x/N*100}% + 4px);top:calc(${c.y/N*100}% + 4px);width:calc(${100/N}% - 8px);aspect-ratio:1/1;border-radius:50%;border:${selected===c.id?'3px dashed #2a9d8f':'2px dashed #999'};background:${selected===c.id?'#d8f3ef':'transparent'};z-index:2;pointer-events:none`; board.appendChild(om); }
+    const el=document.createElement('div'); el.className='circle'+(selected===c.id?' sel':'')+(placed?' placed':''); el.textContent=c.w; el.style.position='absolute';
+    el.style.left=`calc(${dx/N*100}% + 4px)`; el.style.top=`calc(${dy/N*100}% + 4px)`; el.style.width=`calc(${100/N}% - 8px)`; el.style.height='auto';
+    el.addEventListener('click',e=>{e.stopPropagation(); if(suppressClick){suppressClick=false;return;} onCircle(c.id);});
+    el.addEventListener('pointerdown',e=>{
+      clearTimeout(pressTimer); drag={id:c.id,sx:e.clientX,sy:e.clientY,moved:false};
+      selected=c.id; render();
+      const g=document.getElementById('ghost'); g.textContent=c.w; const sz=board.getBoundingClientRect().width/N-8;
+      g.style.cssText=`position:fixed;pointer-events:none;z-index:999;display:flex;left:${e.clientX-sz/2}px;top:${e.clientY-sz/2}px;width:${sz}px;height:${sz}px;border-radius:50%;background:#fff;border:3px solid #222;align-items:center;justify-content:center;font-weight:900;font-size:22px;box-shadow:0 6px 16px rgba(0,0,0,.35)`;
+      pressTimer=setTimeout(()=>{ if(drag && !drag.moved){ paths.delete(c.id); selected=null; drag=null; document.getElementById('ghost').style.display='none'; sfx.back(); render(); updateZones(); } },550);
+    });
+    board.appendChild(el);
+  });
+  document.getElementById('stat').textContent=`已入鍋 ${paths.size} / ${circles.length}`;
+}
+function onCircle(id){
+  if(selected===id && paths.has(id)){ paths.delete(id); selected=null; sfx.back(); render(); updateZones(); return; }
+  if(selected===id){ selected=null; render(); return; }
+  selected=id; msg.textContent='已選取重量 '+circles[id].w+'，請點選同排或同欄的灰區終點'; msg.className=''; sfx.select(); render();
+}
+function cellFromEvent(e){ const r=board.getBoundingClientRect(); const x=Math.floor((e.clientX-r.left)/r.width*N), y=Math.floor((e.clientY-r.top)/r.height*N); if(x<0||y<0||x>=N||y>=N) return null; return {x,y}; }
+function showHover(cell){ document.querySelectorAll('.dragHover').forEach(el=>el.classList.remove('dragHover')); hoverCell=cell; if(!cell) return; const el=board.querySelector(`.cell[data-x="${cell.x}"][data-y="${cell.y}"]`); if(el) el.classList.add('dragHover'); }
+function tryPlace(id,x,y){
+  const c=circles[id];
+  if(x===c.x&&y===c.y){
+    if(paths.has(id)){ paths.delete(id); msg.textContent='已拉回原位'; msg.className=''; sfx.back(); }
+    selected=null; render(); updateZones(); return true;
+  }
+  if(zoneOf(x,y)<0){ msg.textContent='終點必須在灰區'; msg.className='err'; sfx.error(); return false; }
+  if(!(x===c.x||y===c.y)){ msg.textContent='只能橫向或縱向直線移動'; msg.className='err'; sfx.error(); return false; }
+  if([...paths.entries()].some(([oid,p])=>oid!==id&&p.tx===x&&p.ty===y)){ msg.textContent='終點已被使用'; msg.className='err'; sfx.error(); return false; }
+  const test=new Map(paths); test.set(id,{tx:x,ty:y});
+  if(!pathOk(id,x,y,test)){ msg.textContent='路徑不能交叉、重疊，或經過其他圓圈的原始位置'; msg.className='err'; sfx.error(); return false; }
+  paths.set(id,{tx:x,ty:y}); selected=null; msg.textContent=''; msg.className=''; sfx.place(); render(); updateZones(); checkWin(); return true;
+}
+function onCell(x,y){ if(selected==null) return; tryPlace(selected,x,y); }
+function updateZones(){
+  const el=document.getElementById('zones'); el.innerHTML='<h3 style="margin:0 0 6px">灰區狀態</h3>';
+  zones.forEach((z,i)=>{
+    let items=[]; for(let [id,p] of paths){ if(zoneOf(p.tx,p.ty)===i) items.push(circles[id].w); }
+    const sum=items.reduce((a,b)=>a+b,0);
+    const row=document.createElement('div'); row.className='zoneRow'; row.innerHTML=`<span>灰區 ${i+1} ${z.total!=null?'· 目標 <span style="color:#e63946;font-size:16px;font-weight:900">Σ'+z.total+'</span>':'· 無總數限制'}</span><span>${items.length?items.join(' + ')+' = '+sum:'尚未入鍋'} ${items.length?((items.length>=1&&(z.total==null||sum===z.total))?'<span class=ok>✓</span>':'<span class=bad>✗</span>'):''}</span>`; el.appendChild(row);
+  });
+}
+function checkWin(){
+  if(paths.size!==circles.length) return;
+  let ok=true; zones.forEach((z,zi)=>{ let items=[]; for(let [id,p] of paths) if(zoneOf(p.tx,p.ty)===zi) items.push(circles[id].w); if(items.length<1) ok=false; if(z.total!=null && items.reduce((a,b)=>a+b,0)!==z.total) ok=false; });
+  if(ok){ msg.textContent='全部正確！'; sfx.win(); document.getElementById('overlay').style.display='flex'; }
+}
+document.getElementById('newBtn').onclick=()=>{document.getElementById('overlay').style.display='none'; sfx.newGame(); gen();};
+document.getElementById('againBtn').onclick=()=>{document.getElementById('overlay').style.display='none'; sfx.newGame(); gen();};
+document.getElementById('diff').onchange=()=>{ sfx.click(); gen(); };
+document.getElementById('soundBtn').onclick=(e)=>{ soundOn=!soundOn; const b=document.getElementById('soundBtn'); b.textContent=soundOn?'🔊 音效開':'🔇 音效關'; b.classList.toggle('off',!soundOn); if(soundOn) sfx.select(); };
+document.addEventListener('pointermove',e=>{ if(!drag) return; const c=circles[drag.id]; if(!c) return; if(Math.abs(e.clientX-drag.sx)+Math.abs(e.clientY-drag.sy)>6){ drag.moved=true; clearTimeout(pressTimer); } if(!drag.moved) return; const g=document.getElementById('ghost'); const sz=board.getBoundingClientRect().width/N-8; g.style.left=(e.clientX-sz/2)+'px'; g.style.top=(e.clientY-sz/2)+'px'; const cell=cellFromEvent(e); if(cell && (((cell.x===c.x||cell.y===c.y) && zoneOf(cell.x,cell.y)>=0) || (cell.x===c.x&&cell.y===c.y&&paths.has(c.id)))) showHover(cell); else showHover(null); });
+document.addEventListener('pointerup',e=>{ if(!drag) return; const c=circles[drag.id]; const wasMoved=drag.moved; const cell=cellFromEvent(e); drag=null; document.getElementById('ghost').style.display='none'; clearTimeout(pressTimer); showHover(null); if(wasMoved){ suppressClick=true; if(cell && c) tryPlace(c.id, cell.x, cell.y); else { selected=null; render(); } setTimeout(()=>suppressClick=false,50); } });
+document.getElementById('clearBtn').onclick=()=>{paths.clear();selected=null;sfx.back();render();updateZones();};
+document.getElementById('solveBtn').onclick=()=>{ const sol=solve(); if(!sol){ msg.textContent='此題無解，請開新題目'; msg.className='err'; sfx.error(); return; } paths=new Map(sol); selected=null; sfx.place(); render(); updateZones(); checkWin(); };
+gen();
+</script></body></html>
