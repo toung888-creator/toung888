@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>黑白連通謎題 Yin-Yang</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"PingFang TC","Microsoft JhengHei",sans-serif;background:#8b5a2b;background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.06) 0 2px,transparent 2px 18px),linear-gradient(#a67c52,#7a4a22);min-height:100vh;color:#2b1d10}
+.wrap{max-width:760px;margin:0 auto;padding:18px 14px 30px}.card{background:#f7ead0;border:4px solid #5a3a1a;border-radius:18px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+h1{text-align:center;margin:4px 0 2px;font-size:30px}.sub{text-align:center;color:#6b4a22;margin:0 0 12px}
+.top{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:10px 0}
+button{border:2px solid #5a3a1a;background:#fff8e6;border-radius:10px;padding:8px 13px;font-size:15px;cursor:pointer;font-weight:700}button.on{background:#2b1d10;color:#fff}button.primary{background:#2b1d10;color:#fff}
+select{padding:8px;border-radius:10px;border:2px solid #5a3a1a;font-size:15px;background:#fff}
+.info{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#fff3d6;border-radius:10px;padding:8px 12px;margin:8px 0;font-weight:700}
+#board{display:grid;gap:4px;justify-content:center;margin:12px auto;max-width:560px}
+.cell{aspect-ratio:1/1;border-radius:10px;border:2px solid #8a6a3a;background:#fffdf5;display:grid;place-items:center;cursor:pointer;font-size:22px;user-select:none;min-width:0}
+.cell.given{border-width:3px;border-color:#2b1d10;box-shadow:inset 0 0 0 2px #d9c48f}
+.cell.black{background:#fffdf5;color:#fff}.cell.white{background:#fffdf5}.cell.err{outline:3px solid #e53935;outline-offset:-1px}
+.dot{width:80%;height:80%;border-radius:50%}.cell.black .dot{background:radial-gradient(circle at 32% 28%, #6b6b6b, #222 38%, #000 68%, #000);box-shadow:0 3px 6px rgba(0,0,0,.45), inset -3px -4px 6px rgba(0,0,0,.6), inset 2px 3px 4px rgba(255,255,255,.35)}.cell.white .dot{background:radial-gradient(circle at 32% 28%, #ffffff, #f2f2f2 45%, #d9d9d9 75%, #bbbbbb);border:2px solid #555;box-shadow:0 3px 6px rgba(0,0,0,.35), inset -3px -4px 6px rgba(0,0,0,.18), inset 2px 3px 4px rgba(255,255,255,.9)}
+.rules{background:#fff8e6;border-radius:12px;padding:12px 14px;line-height:1.7;font-size:15px}
+#msg{text-align:center;font-weight:800;min-height:24px;color:#b71c1c}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;place-items:center;z-index:10}.modal.show{display:grid}.box{background:#fff8e6;border-radius:16px;padding:22px;text-align:center;max-width:340px}
+</style></head><body><div class="wrap"><div class="card">
+<h1>⚫⚪ 黑白連通謎題</h1><p class="sub">Yin-Yang · 同色連通 · 禁止 2×2 同色</p>
+<div class="top">
+<button data-diff="6" class="on">簡單 6×6</button><button data-diff="8">普通 8×8</button><button data-diff="10">困難 10×10</button>
+<button id="newBtn" class="primary">新題目</button><button id="checkBtn">檢查</button><button id="hintBtn">提示</button><button id="solveBtn">自動求解</button><button id="clearBtn">清空 / 重來</button>
+<label>速度 <select id="speed"><option value="500">0.5s/步</option><option value="200">快</option><option value="1000">慢</option></select></label>
+<label><input type="checkbox" id="sound" checked> 音效</label>
+</div>
+<div class="info"><span id="timer">時間 00:00</span><span id="steps">步數 0</span><span>點擊：空 → 黑 → 白 → 空</span></div>
+<div id="msg"></div><div id="board"></div>
+<div class="rules"><b>規則：</b><br>1. 每格填入黑色或白色。<br>2. 所有黑色格必須正交連通成一塊，所有白色格也必須正交連通成一塊。<br>3. 任何 2×2 區域不能四格同色。<br>4. 粗框為提示格，不能更改。</div>
+</div></div>
+<div class="modal" id="modal"><div class="box"><h2>🎉 完成！</h2><p id="result"></p><button id="stayBtn" class="primary">留在棋盤欣賞一下</button> <button id="nextBtn">下一題</button></div></div>
+<script>
+let N=6, givens={}, sol={}, cur={}, steps=0, start=Date.now(), timerInt, solving=false;
+const board=document.getElementById('board'), msg=document.getElementById('msg');
+function beep(f=660){ if(!document.getElementById('sound').checked) return; try{let c=new (window.AudioContext||window.webkitAudioContext)();let o=c.createOscillator();o.frequency.value=f;o.connect(c.destination);o.start();o.stop(c.currentTime+0.08)}catch(e){} }
+function key(r,c){return r+','+c}
+function neighbors(r,c){return [[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([x,y])=>x>=0&&y>=0&&x<N&&y<N)}
+function valid(grid){ // check 2x2 and connectivity for full grid
+ for(let r=0;r<N-1;r++)for(let c=0;c<N-1;c++){let v=[grid[key(r,c)],grid[key(r+1,c)],grid[key(r,c+1)],grid[key(r+1,c+1)]]; if(v.every(x=>x===0)||v.every(x=>x===1)) return false;}
+ for(let col of [0,1]){let cells=Object.keys(grid).filter(k=>grid[k]===col); if(!cells.length) return false; let seen=new Set([cells[0]]), q=[cells[0]]; while(q.length){let [r,c]=q.pop().split(',').map(Number); for(let [nr,nc] of neighbors(r,c)){let k=key(nr,nc); if(grid[k]===col&&!seen.has(k)){seen.add(k);q.push(k)}}} if(seen.size!==cells.length) return false;}
+ return true;
+}
+const PATTERNS = {
+6:[["111111","000101","010101","011101","010101","000000"],["100000","101010","101010","101110","100010","111110"],["111000","100010","101110","101000","101110","111000"],["111111","000101","011101","001001","011011","000000"]],
+8:[["01111111","01001001","01011011","01000001","01101101","00100101","01111101","00000001"],["11111111","00010001","01111101","01010101","01010101","01010101","01010101","00000000"],["01111111","00000001","01101011","00111001","01101101","01000001","01111111","00000001"],["11111111","01000101","01011101","00000001","01111101","01010111","01010101","00000000"]],
+10:[["1000000000","1010101110","1110101000","1000101110","1010111010","1110001010","1000101010","1010111000","1010100010","1111111110"]]
+};
+function transformedPattern(){
+  try{
+    let base = PATTERNS[N][Math.floor(Math.random()*PATTERNS[N].length)];
+    let g = base.map(row=>row.split('').map(ch=>+ch));
+    if(Math.random()<0.5) g = g[0].map((_,c)=>g.map(r=>r[c]));
+    if(Math.random()<0.5) g = g.map(r=>r.slice().reverse());
+    if(Math.random()<0.5) g = g.slice().reverse();
+    if(Math.random()<0.5) g = g.map(r=>r.map(v=>1-v));
+    let full={};
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++) full[key(r,c)]=g[r][c];
+    return full;
+  }catch(e){ return null; }
+}
+function gen(){
+  let full = transformedPattern();
+  if(!full || Object.keys(full).length!==N*N){ msg.textContent='出題失敗，請再按一次新題目'; return; }
+  sol=full; givens={}; cur={};
+  let all=Object.keys(full).sort(()=>Math.random()-0.5);
+  let keep=Math.floor(N*N*0.38);
+  for(let i=0;i<keep;i++){ givens[all[i]]=full[all[i]]; cur[all[i]]=full[all[i]]; }
+  steps=0; start=Date.now(); msg.textContent=''; render();
+}
+function render(){
+ board.style.gridTemplateColumns=`repeat(${N},1fr)`;
+ board.innerHTML='';
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++){let k=key(r,c); let d=document.createElement('div'); d.className='cell'+(k in givens?' given':''); d.dataset.k=k;
+  if(cur[k]!==undefined){ d.classList.add(cur[k]===0?'black':'white'); let s=document.createElement('div'); s.className='dot'; d.appendChild(s); }
+  d.onclick=()=>{ if(k in givens||solving) return; if(cur[k]===undefined) cur[k]=0; else if(cur[k]===0) cur[k]=1; else delete cur[k]; steps++; document.getElementById('steps').textContent='步數 '+steps; beep(520); render(); checkWin(); };
+  board.appendChild(d);
+ }
+ document.getElementById('steps').textContent='步數 '+steps;
+}
+function checkWin(){ if(Object.keys(cur).length!==N*N) return; if(valid(cur)){ beep(880); document.getElementById('result').textContent=`用時 ${document.getElementById('timer').textContent.replace('時間 ','')} · ${steps} 步`; document.getElementById('modal').classList.add('show'); } }
+function check(){
+ let errs=new Set();
+ for(let r=0;r<N-1;r++)for(let c=0;c<N-1;c++){let ks=[key(r,c),key(r+1,c),key(r,c+1),key(r+1,c+1)]; let vs=ks.map(k=>cur[k]); if(vs.every(x=>x!==undefined)&&(vs.every(x=>x===0)||vs.every(x=>x===1))) ks.forEach(k=>errs.add(k));}
+ // wrong vs solution also mark
+ for(let k in cur) if(sol[k]!==undefined && cur[k]!==sol[k]) errs.add(k);
+ document.querySelectorAll('.cell').forEach(el=>{ if(errs.has(el.dataset.k)) el.classList.add('err') });
+ msg.textContent=errs.size?`發現 ${errs.size} 格有問題（紅框）`:'目前沒有發現 2×2 違規，繼續加油！'; beep(errs.size?220:700);
+}
+document.querySelectorAll('[data-diff]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-diff]').forEach(x=>x.classList.remove('on')); b.classList.add('on'); N=+b.dataset.diff; gen();});
+document.getElementById('newBtn').onclick=()=>{gen(); beep(600)};
+document.getElementById('checkBtn').onclick=check;
+document.getElementById('hintBtn').onclick=()=>{let empties=Object.keys(sol).filter(k=>cur[k]===undefined); if(!empties.length) return; let k=empties[Math.floor(Math.random()*empties.length)]; cur[k]=sol[k]; steps++; render(); beep(750); checkWin();};
+document.getElementById('solveBtn').onclick=async()=>{ if(solving) return; solving=true; let grid={...givens}; let cells=Object.keys(sol); // animate in solution order
+  for(let k of cells){ if(cur[k]===undefined){ cur[k]=sol[k]; render(); await new Promise(r=>setTimeout(r, +document.getElementById('speed').value)); } }
+  solving=false; checkWin(); };
+document.getElementById('clearBtn').onclick=()=>{ solving=false; cur={...givens}; steps=0; start=Date.now(); msg.textContent='已清空，回到本題初始狀態'; document.getElementById('steps').textContent='步數 0'; beep(400); render(); };
+document.getElementById('stayBtn').onclick=()=>document.getElementById('modal').classList.remove('show');
+document.getElementById('nextBtn').onclick=()=>{document.getElementById('modal').classList.remove('show'); gen();};
+clearInterval(timerInt); timerInt=setInterval(()=>{let s=Math.floor((Date.now()-start)/1000); document.getElementById('timer').textContent=`時間 ${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`},1000);
+gen();
+</script></body></html>
