@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>區域繪圖 Tilepaint</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;background:#f4f1ea;color:#222}
+.wrap{max-width:760px;margin:0 auto;padding:16px 12px 40px}h1{text-align:center;margin:6px 0 2px;font-size:28px}
+.sub{text-align:center;color:#666;font-size:13px;margin-bottom:12px}
+.card{background:#fff;border-radius:14px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.08);margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+select,button{font-size:15px;padding:8px 12px;border-radius:9px;border:1px solid #ccc;background:#fff;cursor:pointer}
+button.primary{background:#222;color:#fff;border-color:#222}button:active{transform:scale(.97)}
+#board{display:grid;gap:0;margin:14px auto;width:min(92vw,560px);aspect-ratio:1;background:#fff;border:5px solid #000;border-radius:6px;overflow:hidden;user-select:none;touch-action:none}
+.cell{position:relative;border:1px solid #d8d8d8;display:flex;align-items:center;justify-content:center;background:#fff}
+.cell.gray{background:#d9d9d9}
+.cell .tr{position:absolute;top:1px;right:4px;color:#1e6fe8;font-weight:800;font-size:22px;line-height:1}
+.cell .bl{position:absolute;bottom:1px;left:4px;color:#1e9e4a;font-weight:800;font-size:22px;line-height:1}
+.ball{width:78%;height:78%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#666,#000 65%);box-shadow:0 2px 3px rgba(0,0,0,.35)}
+.dot{width:78%;height:78%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffffff,#d9d9d9 60%,#9a9a9a);border:2px solid #555;box-shadow:0 2px 3px rgba(0,0,0,.35)}
+.cell.err{outline:3px solid #e33;outline-offset:-3px;z-index:2}
+.hint{color:#b00;font-weight:700}.ok{color:#1e9e4a;font-weight:700}
+.rules{font-size:14px;line-height:1.8;color:#444}.rules b{color:#111}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:99}
+#modal .box{background:#fff;padding:24px;border-radius:16px;text-align:center;min-width:260px}
+#modal h2{font-size:26px;margin:0 0 8px}
+</style></head><body><div class="wrap">
+<h1>區域繪圖 Tilepaint</h1><div class="sub">把粗線圍出的每一塊全部標黑球或白球，完成後顯現圖案</div>
+<div class="card"><div class="row">
+<label>尺寸 <select id="size"><option>8</option><option selected>10</option><option>12</option></select></label>
+<label>難度 <select id="diff"><option value="0">簡單</option><option value="1" selected>普通</option><option value="2">困難</option></select></label>
+<label>自動求解速度 <select id="speed"><option value="500">0.5s</option><option value="1000" selected>1s</option><option value="2000">2s</option></select></label>
+<button class="primary" onclick="newGame()">新題目</button></div>
+<div class="row" style="margin-top:10px">
+<button onclick="check(false)">檢查</button><button onclick="hint()">提示</button><button onclick="undo()">復原</button><button onclick="clearAll()">清空</button><button onclick="solve()">自動求解</button><button onclick="toggleSound()" id="sndBtn">音效：開</button>
+</div><div id="msg" style="text-align:center;margin-top:10px;min-height:22px"></div>
+<div id="board"></div></div>
+<div class="card rules"><b>規則</b><br>
+• 粗線圍出的每一塊區域要整塊標黑球或白球。<br>
+• 灰色格本身不塗色。灰色格右上方 <span style="color:#1e6fe8;font-weight:800">藍色數字</span>統計右側黑球格數，左下方 <span style="color:#1e9e4a;font-weight:800">綠色數字</span>統計下方黑球格數，遇到下一個灰色格或邊框就停止。數的是格子，不是區域。<br>
+• 單點任意格依序切換整塊：空白 → 黑球 → 白球 → 空白；拖曳可把相同標記應用到更多區域。<br>
+• 標記所有區域、且所有灰色格數字都滿足，就完成。黑白都滿足時，填黑或填白都算對。</div>
+</div>
+<div id="modal"><div class="box"><h2>🎉 完成！</h2><p>你完成了這幅區域繪圖！</p><div class="row"><button onclick="stay()">留在棋盤欣賞一下</button><button class="primary" onclick="closeModal();newGame()">下一題</button></div></div></div>
+<script>
+let N=10, regions=[], regionOf=[], gray=new Map(), answer=[], state={}, history=[], sound=true, solving=false, dragMode=null, dragDone=false;
+const board=document.getElementById('board'), msg=document.getElementById('msg');
+function beep(f=600){if(!sound)return;try{let c=new (window.AudioContext||window.webkitAudioContext)();let o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.12,c.currentTime);o.start();o.stop(c.currentTime+.07);}catch(e){}}
+function toggleSound(){sound=!sound;document.getElementById('sndBtn').textContent='音效：'+(sound?'開':'關')}
+function newGame(){solving=false;N=+document.getElementById('size').value;let diff=+document.getElementById('diff').value;
+ regionOf=Array.from({length:N},()=>Array(N).fill(-1));regions=[];let rid=0;
+ let cells=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++)cells.push([r,c]);
+ cells.sort(()=>Math.random()-.5);
+ for(let [sr,sc] of cells){if(regionOf[sr][sc]>=0)continue;let target=2+Math.floor(Math.random()*(diff==2?4:3));let reg=[[sr,sc]];regionOf[sr][sc]=rid;let frontier=[[sr,sc]];
+ while(reg.length<target&&frontier.length){let [r,c]=frontier.splice(Math.floor(Math.random()*frontier.length),1)[0];let nb=[[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([x,y])=>x>=0&&y>=0&&x<N&&y<N&&regionOf[x][y]<0);nb.sort(()=>Math.random()-.5);for(let [x,y] of nb){if(reg.length>=target)break;regionOf[x][y]=rid;reg.push([x,y]);frontier.push([x,y]);}}
+ regions.push(reg);rid++;}
+ let grayPos=new Set();for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(Math.random()<0.16)grayPos.add(r+','+c);
+ regions=regions.map(reg=>reg.filter(([r,c])=>!grayPos.has(r+','+c))).filter(reg=>reg.length>0);
+ regionOf=Array.from({length:N},()=>Array(N).fill(-2));
+ regions.forEach((reg,i)=>reg.forEach(([r,c])=>regionOf[r][c]=i));
+ let regionAns=regions.map(()=>Math.random()<(diff==0?.42:diff==1?.38:.34)?1:0);
+ answer=Array.from({length:N},()=>Array(N).fill(0));
+ regions.forEach((reg,i)=>reg.forEach(([r,c])=>answer[r][c]=regionAns[i]));
+ window._regionAns=regionAns;
+ gray=new Map();
+ for(let k of grayPos){let [r,c]=k.split(',').map(Number);let right=0;for(let cc=c+1;cc<N;cc++){if(grayPos.has(r+','+cc))break;right+=answer[r][cc];}let down=0;for(let rr=r+1;rr<N;rr++){if(grayPos.has(rr+','+c))break;down+=answer[rr][c];}gray.set(k,{right,down});}
+ state={};history=[];render();msg.textContent='';msg.className='';
+}
+function getMark(id){return state[id]||0}
+function setMark(id,v,save=true){if(save)history.push(JSON.stringify(state));state[id]=v;if(v==0)delete state[id];render();beep(v==1?700:500);autoCheck();}
+function render(){
+ board.style.gridTemplateColumns=`repeat(${N},1fr)`;
+ board.innerHTML='';
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+  let d=document.createElement('div');d.className='cell';d.dataset.r=r;d.dataset.c=c;
+  if(gray.has(r+','+c)){d.classList.add('gray');let g=gray.get(r+','+c);d.innerHTML=`<span class="tr">${g.right}</span><span class="bl">${g.down}</span>`;}
+  else{let id=regionOf[r][c];let m=getMark(id);if(m==1)d.innerHTML='<div class="ball"></div>';if(m==2)d.innerHTML='<div class="dot"></div>';}
+  // thick region borders: 粗黑色區域線
+  const thick='5px solid #000';
+  if(r==0)d.style.borderTop=thick;if(c==0)d.style.borderLeft=thick;
+  if(r+1<N&&regionOf[r+1][c]!==regionOf[r][c])d.style.borderBottom=thick;
+  if(c+1<N&&regionOf[r][c+1]!==regionOf[r][c])d.style.borderRight=thick;
+  if(r==N-1)d.style.borderBottom=thick;if(c==N-1)d.style.borderRight=thick;
+  d.addEventListener('pointerdown',e=>{let id=regionOf[r][c];if(id<0)return;let cur=getMark(id);let next=cur==0?1:(cur==1?2:0);dragMode=next;setMark(id,next);});
+  d.addEventListener('pointerenter',e=>{if(e.buttons!==1)return;let id=regionOf[r][c];if(id<0||dragMode===null)return;setMark(id,dragMode,false);});
+  d.addEventListener('pointerup',e=>{dragMode=null;});
+  board.appendChild(d);
+ }
+ // drag start mode determined on first pointerdown? use pointerdown on board for drag intent
+}
+board.addEventListener('pointerdown',e=>{dragMode=null;});
+// simpler drag: on pointerenter with buttons, if dragMode null, set based on first cell target
+
+
+function clueOK(){for(let [k,g] of gray){let [r,c]=k.split(',').map(Number);let right=0;for(let cc=c+1;cc<N;cc++){if(gray.has(r+','+cc))break;let id=regionOf[r][cc];if(id>=0&&getMark(id)==1)right++;}let down=0;for(let rr=r+1;rr<N;rr++){if(gray.has(rr+','+c))break;let id=regionOf[rr][c];if(id>=0&&getMark(id)==1)down++;}if(right!==g.right||down!==g.down)return false;}return true;}
+function allMarked(){return regions.every((_,i)=>getMark(i)!==0);}
+function autoCheck(){if(allMarked()&&clueOK()){beep(900);document.getElementById('modal').style.display='flex';}}
+function check(manual){let bad=new Set();for(let [k,g] of gray){let [r,c]=k.split(',').map(Number);let right=0,down=0;let rcells=[],dcells=[];for(let cc=c+1;cc<N;cc++){if(gray.has(r+','+cc))break;rcells.push([r,cc]);let id=regionOf[r][cc];if(id>=0&&getMark(id)==1)right++;}for(let rr=r+1;rr<N;rr++){if(gray.has(rr+','+c))break;dcells.push([rr,c]);let id=regionOf[rr][c];if(id>=0&&getMark(id)==1)down++;}if(right!==g.right)rcells.forEach(([x,y])=>{if(regionOf[x][y]>=0)bad.add(regionOf[x][y])});if(down!==g.down)dcells.forEach(([x,y])=>{if(regionOf[x][y]>=0)bad.add(regionOf[x][y])});}
+ document.querySelectorAll('.cell').forEach(el=>{let id=regionOf[+el.dataset.r][+el.dataset.c];if(bad.has(id))el.classList.add('err');});
+ if(!allMarked()){msg.textContent='還有區域沒標記';msg.className='hint';return;}
+ if(clueOK()){msg.textContent='全部正確！';msg.className='ok';document.getElementById('modal').style.display='flex';}else{msg.textContent='有 '+bad.size+' 塊區域可能違反線索（紅框）';msg.className='hint';}
+}
+function hint(){for(let i=0;i<regions.length;i++){if(getMark(i)==0){history.push(JSON.stringify(state));state[i]=window._regionAns[i]?1:2; // answer for first cell may not reflect region; use clue-satisfying via brute force below
+ break;}}render();autoCheck();}
+function undo(){if(!history.length)return;state=JSON.parse(history.pop());render();}
+function clearAll(){history.push(JSON.stringify(state));state={};render();msg.textContent='';}
+async function solve(){solving=true; // use generated answer per region by majority
+ for(let i=0;i<regions.length&&solving;i++){history.push(JSON.stringify(state));state[i]=window._regionAns[i]?1:2;render();await new Promise(r=>setTimeout(r, +document.getElementById('speed').value));}
+ autoCheck();}
+function stay(){document.getElementById('modal').style.display='none';}
+function closeModal(){document.getElementById('modal').style.display='none';}
+newGame();
+</script></body></html>

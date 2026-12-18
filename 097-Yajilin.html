@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>箭頭環線 Yajilin</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;background:#8b5a2b;background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.06) 0 2px,transparent 2px 18px),linear-gradient(#a06a35,#7a4a20);color:#2b1a0e}
+.wrap{max-width:760px;margin:0 auto;padding:16px}.card{background:#fdf6e9;border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+h1{margin:0 0 4px}.sub{color:#7a5a3a;font-size:14px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+button{border:0;border-radius:10px;padding:9px 14px;cursor:pointer;background:#3b2a1a;color:#fff;font-weight:700}button.alt{background:#fff;color:#3b2a1a;border:2px solid #3b2a1a}button.on{background:#1e6fd9}
+select{padding:8px;border-radius:8px}.boardWrap{overflow:auto;background:#fff;border:3px solid #5a3a1a;border-radius:12px;padding:10px}
+#board{position:relative;margin:0 auto;touch-action:none;user-select:none}
+.cell{position:absolute;border:1px solid #d8c9a8;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;cursor:pointer}
+.cell.clue{background:#fff3c4}.cell.black{background:#111}.cell.x::after{content:"✕";color:#c00;font-size:22px}
+.cell .arr{font-size:13px;line-height:1;text-align:center}.cell .arr b{font-size:18px;display:block}
+.edge{position:absolute;background:transparent;z-index:3;cursor:pointer}.edge.on{background:#1e6fd9;z-index:4}.edge:hover{background:rgba(30,111,217,.35)}
+.line{position:absolute;background:#1e6fd9;z-index:2;pointer-events:none;border-radius:4px}
+#msg{margin-top:10px;min-height:24px;font-weight:700}#timer{font-weight:800}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:50}.modal.show{display:flex}.modal>div{background:#fff;padding:24px;border-radius:16px;text-align:center;max-width:90%}
+.rules{font-size:14px;line-height:1.7;background:#fff8e6;border-radius:10px;padding:10px 12px}
+</style></head><body><div class="wrap"><div class="card">
+<h1>箭頭環線 Yajilin</h1><div class="sub">依箭頭提示放置互不相鄰的黑格，其餘非提示格連成一條環線</div>
+<div class="rules">規則：箭頭數字 = 該方向直線上的黑格數。黑格上下左右不能相鄰。所有非提示格、非黑格的格子必須連成<b>唯一一條</b>閉合環線，每格恰有 2 條線，不能出現兩條以上的環、不能分支、不能斷開。</div>
+<div class="row">
+<label>尺寸 <select id="size"><option value="5">5×5</option><option value="7" selected>7×7</option><option value="10">10×10</option></select></label>
+<label>難度 <select id="diff"><option value="easy">簡單</option><option value="med" selected>中等</option><option value="hard">困難</option></select></label>
+<span>⏱ <span id="timer">00:00</span></span><span id="status"></span></div>
+<div class="row">
+<button id="mBlack" class="on">⬛ 塗黑模式</button><button id="mLine" class="alt">〰 畫線模式</button>
+<button id="newBtn">換一題</button><button id="clearBtn" class="alt">清空</button><button id="checkBtn" class="alt">檢查</button><button id="hintBtn" class="alt">提示</button><button id="solveBtn" class="alt">自動求解</button>
+</div>
+<div class="boardWrap"><div id="board"></div></div>
+<div id="msg">點格子塗黑，畫線模式下點 / 拖曳格子邊畫線。</div>
+<p style="font-size:13px;color:#7a5a3a">操作：塗黑模式點格子循環 空白→黑格→✕→空白。畫線模式點一條邊切換有線/無線，也可拖曳連續畫線/擦線。提示格不能塗黑。</p>
+</div></div>
+<div class="modal" id="modal"><div><h2>🎉 完成！</h2><p id="modalText"></p><p><button id="stayBtn">留在棋盤欣賞一下</button> <button id="nextBtn" class="alt">再來一題</button></p></div></div>
+<script>
+let N=7, mode='black', state={}, edges={}, clues={}, blacks=new Set(), solutionEdges=new Set(), startTime=Date.now(), solved=false, modalShown=false, dragMode=null;
+const board=document.getElementById('board');
+function key(r,c){return r+','+c} function ekey(r1,c1,r2,c2){if(r1>r2||(r1==r2&&c1>c2))[r1,c1,r2,c2]=[r2,c2,r1,c1];return r1+','+c1+'-'+r2+','+c2}
+function neighbours(r,c){return [[r+1,c],[r-1,c],[r,c+1],[r,c-1]].filter(x=>x[0]>=0&&x[0]<N&&x[1]>=0&&x[1]<N)}
+// 檢查一組邊是否恰為「唯一一條環」：每格度數=2 且連通
+function isSingleLoop(edgeSet, cells){
+  if(!cells.length) return false;
+  let deg={}; cells.forEach(x=>deg[key(x[0],x[1])]=0);
+  for(let ek of edgeSet){ let [a,b]=ek.split('-'); deg[a]=(deg[a]||0)+1; deg[b]=(deg[b]||0)+1; }
+  for(let k in deg) if(deg[k]!==2) return false;
+  let seen=new Set(), stack=[cells[0]];
+  while(stack.length){ let [r,c]=stack.pop(); let k=key(r,c); if(seen.has(k)) continue; seen.add(k);
+    for(let [nr,nc] of neighbours(r,c)) if(edgeSet.has(ekey(r,c,nr,nc))) stack.push([nr,nc]); }
+  return seen.size===cells.length;
+}
+// 2x2 翻轉：只有翻完仍是單一環才保留，否則還原（這是之前出現雙環的元兇）
+function tryFlips(sol, cells, times){
+  for(let it=0; it<times; it++){
+    let r=Math.floor(Math.random()*(N-1)), c=Math.floor(Math.random()*(N-1));
+    let top=ekey(r,c,r,c+1), bot=ekey(r+1,c,r+1,c+1), left=ekey(r,c,r+1,c), right=ekey(r,c+1,r+1,c+1);
+    if(sol.has(top)&&sol.has(bot)&&!sol.has(left)&&!sol.has(right)){
+      sol.delete(top); sol.delete(bot); sol.add(left); sol.add(right);
+      if(!isSingleLoop(sol,cells)){ sol.delete(left); sol.delete(right); sol.add(top); sol.add(bot); }
+    } else if(sol.has(left)&&sol.has(right)&&!sol.has(top)&&!sol.has(bot)){
+      sol.delete(left); sol.delete(right); sol.add(top); sol.add(bot);
+      if(!isSingleLoop(sol,cells)){ sol.delete(top); sol.delete(bot); sol.add(left); sol.add(right); }
+    }
+  }
+}
+function findCycle(target){
+  for(let attempt=0; attempt<8; attempt++){
+    let sr=Math.floor(Math.random()*N), sc=Math.floor(Math.random()*N);
+    let path=[[sr,sc]], vis=new Set([key(sr,sc)]), steps=0, found=null;
+    function dfs(){
+      if(found) return true; if(++steps>60000) return false;
+      let cur=path[path.length-1];
+      if(path.length===target){ if(Math.abs(cur[0]-sr)+Math.abs(cur[1]-sc)===1){ found=path.slice(); return true; } return false; }
+      let prev=path.length>=2?path[path.length-2]:null;
+      let prevDir=prev?[cur[0]-prev[0],cur[1]-prev[1]]:null;
+      let cand=[];
+      for(let [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        let nr=cur[0]+dr,nc=cur[1]+dc; if(nr<0||nr>=N||nc<0||nc>=N||vis.has(key(nr,nc))) continue; if(nr===sr&&nc===sc) continue;
+        let onward=0; for(let [dr2,dc2] of [[1,0],[-1,0],[0,1],[0,-1]]){ let a=nr+dr2,b=nc+dc2; if(a>=0&&a<N&&b>=0&&b<N&&!vis.has(key(a,b))&&!(a===sr&&b===sc)) onward++; }
+        let isTurn=prevDir&&(dr!==prevDir[0]||dc!==prevDir[1]);
+        cand.push({nr,nc,score:Math.random()*2+(isTurn?-1.2:0)+onward*0.35});
+      }
+      cand.sort((a,b)=>a.score-b.score);
+      for(let nb of cand){ path.push([nb.nr,nb.nc]); vis.add(key(nb.nr,nb.nc)); if(dfs()) return true; path.pop(); vis.delete(key(nb.nr,nb.nc)); if(found||steps>60000) return false; }
+      return false;
+    }
+    if(dfs()&&found){ let sol=new Set(); for(let i=0;i<found.length;i++){ let a=found[i],b=found[(i+1)%found.length]; sol.add(ekey(a[0],a[1],b[0],b[1])); } return {cells:found, sol}; }
+  }
+  return null;
+}
+function newPuzzle(){
+  N=+document.getElementById('size').value; const diff=document.getElementById('diff').value;
+  clues={}; blacks=new Set(); state={}; edges={}; solutionEdges=new Set(); solved=false; modalShown=false;
+  document.getElementById('modal').classList.remove('show'); document.getElementById('status').textContent='';
+  let visited=new Set(), sol=null, cells=null;
+  // 重試直到拿到單一環，拿不到就用保證單一的矩形環
+  for(let t=0;t<6 && !sol;t++){
+    let baseRate=diff==='easy'?0.72:diff==='hard'?0.58:0.65;
+    let target=Math.max(12,Math.floor(N*N*(baseRate+(Math.random()*0.12-0.06)))); if(target%2===1) target++;
+    let res=findCycle(target);
+    if(res && isSingleLoop(res.sol,res.cells)){ sol=res.sol; cells=res.cells; visited=new Set(res.cells.map(x=>key(x[0],x[1]))); }
+  }
+  if(!sol){
+    // 保底：外圈矩形環，一定是單一環
+    cells=[]; for(let c=0;c<N;c++) cells.push([0,c]); for(let r=1;r<N;r++) cells.push([r,N-1]); for(let c=N-2;c>=0;c--) cells.push([N-1,c]); for(let r=N-2;r>=1;r--) cells.push([r,0]);
+    sol=new Set(); for(let i=0;i<cells.length;i++){ let a=cells[i],b=cells[(i+1)%cells.length]; sol.add(ekey(a[0],a[1],b[0],b[1])); }
+    visited=new Set(cells.map(x=>key(x[0],x[1])));
+  }
+  tryFlips(sol,cells,120);
+  if(!isSingleLoop(sol,cells)){ // 最後保險：翻壞就重建矩形環
+    cells=[]; for(let c=0;c<N;c++) cells.push([0,c]); for(let r=1;r<N;r++) cells.push([r,N-1]); for(let c=N-2;c>=0;c--) cells.push([N-1,c]); for(let r=N-2;r>=1;r--) cells.push([r,0]);
+    sol=new Set(); for(let i=0;i<cells.length;i++){ let a=cells[i],b=cells[(i+1)%cells.length]; sol.add(ekey(a[0],a[1],b[0],b[1])); }
+    visited=new Set(cells.map(x=>key(x[0],x[1])));
+  }
+  solutionEdges=sol;
+  let unvisited=[]; for(let r=0;r<N;r++) for(let c=0;c<N;c++) if(!visited.has(key(r,c))) unvisited.push([r,c]);
+  unvisited.sort(()=>Math.random()-0.5);
+  let density=diff==='easy'?0.38:diff==='hard'?0.48:0.43;
+  for(let [r,c] of unvisited){ if(Math.random()<density){ let ok=true; for(let [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) if(blacks.has(key(r+dr,c+dc))) ok=false; if(ok) blacks.add(key(r,c)); } }
+  if(blacks.size<2 && unvisited.length>=2){ for(let [r,c] of unvisited){ let ok=true; for(let [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) if(blacks.has(key(r+dr,c+dc))) ok=false; if(ok){ blacks.add(key(r,c)); if(blacks.size>=2) break; } } }
+  for(let [r,c] of unvisited){ if(blacks.has(key(r,c))) continue;
+    let opts=[]; for(let [dr,dc,arr] of [[1,0,'↓'],[-1,0,'↑'],[0,1,'→'],[0,-1,'←']]){ let cnt=0,rr=r,cc=c; while(true){ rr+=dr; cc+=dc; if(rr<0||rr>=N||cc<0||cc>=N) break; if(blacks.has(key(rr,cc))) cnt++; } opts.push({dr,dc,arr,cnt}); }
+    opts.sort(()=>Math.random()-0.5); opts.sort((x,y)=>(y.cnt>0)-(x.cnt>0));
+    let ch=opts[0]; if(Math.random()<0.22) ch=opts[Math.floor(Math.random()*opts.length)];
+    clues[key(r,c)]={dir:ch.arr,n:ch.cnt,dr:ch.dr,dc:ch.dc};
+  }
+  startTime=Date.now(); render(); document.getElementById('msg').textContent='新題目已出！答案只有一條環，先看箭頭推斷黑格。';
+}
+function render(){
+  const cell=46; board.style.width=(N*cell+8)+'px'; board.style.height=(N*cell+8)+'px'; board.innerHTML='';
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+    let d=document.createElement('div'); d.className='cell'; d.style.left=(c*cell+4)+'px'; d.style.top=(r*cell+4)+'px'; d.style.width=cell+'px'; d.style.height=cell+'px'; d.dataset.r=r; d.dataset.c=c; let k=key(r,c);
+    if(clues[k]){ d.classList.add('clue'); d.innerHTML='<div class="arr">'+clues[k].dir+'<b>'+clues[k].n+'</b></div>'; }
+    else if(state[k]==='black') d.classList.add('black'); else if(state[k]==='x') d.classList.add('x');
+    board.appendChild(d);
+  }
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){ if(c+1<N) addEdge(r,c,r,c+1); if(r+1<N) addEdge(r,c,r+1,c); }
+  for(let ek in edges){ if(!edges[ek]) continue; let [a,b]=ek.split('-'); let [r1,c1]=a.split(',').map(Number),[r2,c2]=b.split(',').map(Number); let div=document.createElement('div'); div.className='line';
+    if(r1===r2){ div.style.left=(Math.min(c1,c2)*cell+4+cell/2-3)+'px'; div.style.top=(r1*cell+4+cell/2-3)+'px'; div.style.width=(cell+6)+'px'; div.style.height='6px'; }
+    else { div.style.left=(c1*cell+4+cell/2-3)+'px'; div.style.top=(Math.min(r1,r2)*cell+4+cell/2-3)+'px'; div.style.width='6px'; div.style.height=(cell+6)+'px'; }
+    board.appendChild(div); }
+}
+function addEdge(r1,c1,r2,c2){ let cell=46; let ek=ekey(r1,c1,r2,c2); let d=document.createElement('div'); d.className='edge'+(edges[ek]?' on':''); d.dataset.ek=ek;
+  if(r1===r2){ d.style.left=(Math.min(c1,c2)*cell+4+cell-4)+'px'; d.style.top=(r1*cell+4+cell/2-4)+'px'; }
+  else { d.style.left=(c1*cell+4+cell/2-4)+'px'; d.style.top=(Math.min(r1,r2)*cell+4+cell-4)+'px'; }
+  d.style.width='16px'; d.style.height='16px'; d.style.marginLeft='-4px'; d.style.marginTop='-4px'; d.style.borderRadius='50%'; board.appendChild(d); }
+board.addEventListener('pointerdown', e=>{
+  let cellEl=e.target.closest('.cell'), edgeEl=e.target.closest('.edge');
+  if(mode==='black' && cellEl){ let r=+cellEl.dataset.r,c=+cellEl.dataset.c,k=key(r,c); if(clues[k]){document.getElementById('msg').textContent='提示格不能塗黑';return;} state[k]=state[k]==='black'?'x':state[k]==='x'?undefined:'black'; render(); checkComplete(false); }
+  else if(mode==='line' && edgeEl){ e.preventDefault(); let ek=edgeEl.dataset.ek; dragMode=edges[ek]?false:true; edges[ek]=dragMode; render(); checkComplete(false); }
+});
+board.addEventListener('pointermove', e=>{
+  if(mode!=='line'||dragMode===null||dragMode===undefined) return;
+  let el=document.elementFromPoint(e.clientX,e.clientY); let edgeEl=el&&el.closest?el.closest('.edge'):null;
+  if(edgeEl){ let ek=edgeEl.dataset.ek; if(edges[ek]!==dragMode){ edges[ek]=dragMode; render(); } }
+});
+window.addEventListener('pointerup', ()=>{ dragMode=null; if(mode==='line') checkComplete(false); });
+document.getElementById('mBlack').onclick=()=>{mode='black'; document.getElementById('mBlack').className='on'; document.getElementById('mLine').className='alt';};
+document.getElementById('mLine').onclick=()=>{mode='line'; document.getElementById('mLine').className='on'; document.getElementById('mBlack').className='alt';};
+document.getElementById('newBtn').onclick=newPuzzle;
+document.getElementById('clearBtn').onclick=()=>{state={};edges={};solved=false;modalShown=false;render();document.getElementById('msg').textContent='已清空';};
+document.getElementById('checkBtn').onclick=()=>{ document.getElementById('msg').textContent=validate(); };
+document.getElementById('hintBtn').onclick=()=>{
+  for(let k of blacks){ if(state[k]!=='black'){ state[k]='black'; render(); document.getElementById('msg').textContent='提示：已填入一個正確黑格'; return; } }
+  for(let ek of solutionEdges){ if(!edges[ek]){ edges[ek]=true; render(); document.getElementById('msg').textContent='提示：已補一條正確環線'; return; } }
+  document.getElementById('msg').textContent='黑格與主要環線都對了，檢查其他線段';
+};
+document.getElementById('solveBtn').onclick=()=>{ state={}; for(let k of blacks) state[k]='black'; edges={}; for(let ek of solutionEdges) edges[ek]=true; render(); checkComplete(true); };
+document.getElementById('stayBtn').onclick=()=>{ document.getElementById('modal').classList.remove('show'); modalShown=true; document.getElementById('status').textContent='已完成 ✓ 欣賞中'; };
+document.getElementById('nextBtn').onclick=()=>{ document.getElementById('modal').classList.remove('show'); newPuzzle(); };
+document.getElementById('size').onchange=newPuzzle; document.getElementById('diff').onchange=newPuzzle;
+function validate(){
+  for(let k of Object.keys(state)){ if(state[k]!=='black') continue; let [r,c]=k.split(',').map(Number); if(clues[k]) return '提示格被塗黑了'; for(let [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) if(state[key(r+dr,c+dc)]==='black') return '有黑格相鄰了'; }
+  for(let k in clues){ let [r,c]=k.split(',').map(Number); let cl=clues[k]; let cnt=0,rr=r,cc=c; while(true){ rr+=cl.dr; cc+=cl.dc; if(rr<0||rr>=N||cc<0||cc>=N) break; if(state[key(rr,cc)]==='black') cnt++; } if(cnt>cl.n) return '有箭頭方向的黑格超過數字了'; }
+  // 多環檢查：每格度數都是 2 但不連通 = 出現兩條以上的環
+  let cells=[]; for(let r=0;r<N;r++) for(let c=0;c<N;c++){ let k=key(r,c); if(clues[k]||state[k]==='black') continue; cells.push([r,c]); let deg=0; for(let [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) if(edges[ekey(r,c,r+dr,c+dc)]) deg++; if(deg>2) return '有格子分支出超過 2 條線'; }
+  let allDeg2=cells.length && cells.every(([r,c])=>{ let d=0; for(let [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) if(edges[ekey(r,c,r+dr,c+dc)]) d++; return d===2; });
+  if(allDeg2){ let seen=new Set(), stack=[cells[0]]; while(stack.length){ let [r,c]=stack.pop(); let k=key(r,c); if(seen.has(k)) continue; seen.add(k); for(let [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) if(edges[ekey(r,c,r+dr,c+dc)]) stack.push([r+dr,c+dc]); } if(seen.size!==cells.length) return '出現兩條以上的環！只能有一條環，請打通成一條'; }
+  return '目前沒有明顯錯誤，繼續！';
+}
+function isComplete(){
+  for(let k of blacks) if(state[k]!=='black') return false;
+  for(let k in state) if(state[k]==='black' && !blacks.has(k)) return false;
+  let cells=[]; for(let r=0;r<N;r++) for(let c=0;c<N;c++){ let k=key(r,c); if(clues[k]||blacks.has(k)) continue; cells.push([r,c]); }
+  let edgeSet=new Set(Object.keys(edges).filter(e=>edges[e]));
+  return isSingleLoop(edgeSet, cells);
+}
+function checkComplete(force){ if(solved||modalShown) return; if(isComplete()){ solved=true; let t=document.getElementById('timer').textContent; document.getElementById('modalText').textContent='用時 '+t+'，黑格與單一環線都正確！'; document.getElementById('modal').classList.add('show'); document.getElementById('status').textContent='已完成 ✓'; } }
+setInterval(()=>{ if(solved) return; let s=Math.floor((Date.now()-startTime)/1000); document.getElementById('timer').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); },500);
+newPuzzle();
+</script></body></html>

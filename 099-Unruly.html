@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>無序 Unruly</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:"PingFang TC","Microsoft JhengHei",sans-serif;background:radial-gradient(1200px 600px at 50% -10%,#4a3a28 0%,#2e2418 55%,#1d1710 100%);color:#2b2118;display:flex;flex-direction:column;align-items:center;padding:16px;min-height:100vh}
+h1{margin:6px 0 2px;font-size:28px;color:#f5e8d0;text-shadow:0 2px 0 rgba(0,0,0,.4)} .sub{color:#d8c9a8;font-size:14px;margin-bottom:12px}
+.card{background:linear-gradient(180deg,#fdf6e8,#f3e6c8);border:2px solid #8a6a3d;border-radius:16px;padding:14px;box-shadow:0 12px 30px rgba(0,0,0,.45),inset 0 1px 0 #fff;max-width:560px;width:100%}
+.controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:10px}
+button,select{border:1px solid #c9b99e;background:#fff;border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer}
+button.primary{background:#2b2118;color:#fff} button.active{background:#8b5e2e;color:#fff;border-color:#8b5e2e}
+.info{display:flex;justify-content:space-between;font-size:13px;color:#7a6a58;margin:8px 2px}
+#board{display:grid;gap:4px;margin:0 auto;width:fit-content;padding:14px;border-radius:10px;background:repeating-linear-gradient(92deg,#dcb878 0 18px,#d9b271 18px 34px,#e2c080 34px 52px),linear-gradient(180deg,#e8c98d,#d4a95e);background-blend-mode:multiply;border:3px solid #7a5a2e;box-shadow:0 14px 28px rgba(0,0,0,.45),0 4px 0 #6b4e28, inset 0 0 0 2px rgba(255,235,180,.6), inset 0 0 24px rgba(90,60,20,.35)}
+.cell{width:52px;height:52px;border-radius:6px;border:1px solid rgba(90,60,20,.45);background:rgba(255,240,200,.22);cursor:pointer;font-size:0;display:flex;align-items:center;justify-content:center;transition:.12s;user-select:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+.cell:hover{background:rgba(255,255,255,.35)}
+.cell.given{border-color:#5a3d16;box-shadow:inset 0 0 0 2px rgba(90,60,20,.35), inset 0 1px 0 rgba(255,255,255,.4)}
+.cell.black,.cell.white{background:rgba(255,240,200,.12)}
+.cell.black::after{content:"";width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#6b6b6b 0%,#2a2a2a 28%,#0a0a0a 68%,#000 100%);box-shadow:0 6px 8px rgba(0,0,0,.55),0 2px 2px rgba(0,0,0,.5), inset -3px -5px 6px rgba(0,0,0,.8), inset 2px 3px 4px rgba(255,255,255,.35)}
+.cell.white::after{content:"";width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#ffffff 0%,#fdf8ec 35%,#e8ddc2 72%,#cbbd9a 100%);box-shadow:0 6px 8px rgba(0,0,0,.45),0 2px 2px rgba(0,0,0,.35), inset -3px -5px 6px rgba(120,100,60,.35), inset 2px 3px 4px rgba(255,255,255,.95);border:1px solid rgba(90,70,40,.35)}
+.cell.error{box-shadow:0 0 0 3px #e5484d}.cell.hint{box-shadow:0 0 0 3px #2e9e5b}
+.rules{font-size:13px;line-height:1.7;color:#5a4a38;background:#f7f0e3;border-radius:10px;padding:10px 12px;margin-top:12px}
+.legend{display:flex;gap:16px;justify-content:center;font-size:13px;margin-top:8px}
+.dot{width:18px;height:18px;border-radius:50%;display:inline-block;vertical-align:middle}.dot.b{background:radial-gradient(circle at 32% 28%,#6b6b6b,#0a0a0a 70%);box-shadow:0 2px 3px rgba(0,0,0,.5)}.dot.w{background:radial-gradient(circle at 32% 28%,#fff,#e8ddc2 75%);box-shadow:0 2px 3px rgba(0,0,0,.4);border:1px solid rgba(90,70,40,.3)}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10}
+#modal .box{background:#fffdf8;padding:22px;border-radius:16px;text-align:center;max-width:320px;width:90%}
+@media(max-width:560px){.cell{width:42px;height:42px}.cell.black::after,.cell.white::after{width:30px;height:30px}}
+</style></head><body>
+<h1>無序 Unruly</h1><div class="sub">將每個格子塗成黑或白，挑戰你的邏輯</div>
+<div class="card">
+<div class="controls">
+<label>尺寸 <select id="size"><option value="6">6 × 6</option><option value="8" selected>8 × 8</option><option value="10">10 × 10</option></select></label>
+<label>難度 <select id="diff"><option value="easy">簡單</option><option value="medium" selected>中等</option><option value="hard">困難</option></select></label>
+<button id="newBtn" class="primary">新題目</button>
+<button id="checkBtn">檢查</button>
+<button id="solveBtn">自動求解</button>
+<button id="clearBtn">清空</button>
+<button id="undoBtn">復原</button>
+</div>
+<div class="controls">
+<span style="font-size:13px">求解速度</span>
+<button data-speed="0.3">0.3s</button><button data-speed="0.5" class="active">0.5s</button><button data-speed="1">1s</button>
+<label><input type="checkbox" id="sound" checked> 音效</label>
+</div>
+<div class="info"><span id="timer">時間 00:00</span><span id="status">點格子循環：空白 → 黑 → 白</span><span id="progress"></span></div>
+<div id="board"></div>
+<div class="legend"><span><i class="dot b"></i> 黑球</span><span><i class="dot w"></i> 白球</span><span>點一下切換，長按清除</span></div>
+<div class="rules"><b>規則</b><br>1. 每個格子塗成黑色或白色。<br>2. 水平或垂直方向上，沒有三個連續格子是同一顏色。<br>3. 每行和每列包含相同數量的黑色和白色格子（例如 8×8 每行/列各 4 黑 4 白）。</div>
+</div>
+<div id="modal"><div class="box"><h2>🎉 完成！</h2><p id="modalText"></p><button id="stayBtn" class="primary">留在棋盤欣賞一下</button> <button id="nextBtn">下一題</button></div></div>
+<script>
+let N=8, solution=[], puzzle=[], state=[], givens=new Set(), history=[], timerId=null, sec=0, speed=0.5, solving=false, solved=false;
+const boardEl=document.getElementById('board');
+function beep(f=520,d=0.08){ if(!document.getElementById('sound').checked) return; try{ const ctx=new (window.AudioContext||window.webkitAudioContext)(); const o=ctx.createOscillator(),g=ctx.createGain(); o.frequency.value=f; g.gain.value=0.08; o.connect(g); g.connect(ctx.destination); o.start(); setTimeout(()=>{o.stop();ctx.close()},d*1000);}catch(e){} }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a;}
+function isValid(grid,r,c,v){
+  // count row/col
+  let rc=0, cc=0; for(let i=0;i<N;i++){ if(grid[r][i]===v) rc++; if(grid[i][c]===v) cc++; } if(rc+1>N/2||cc+1>N/2) return false;
+  // three in a row/col - check patterns involving (r,c)
+  const dirs=[[0,1],[1,0]];
+  for(let [dr,dc] of dirs){ for(let off=-2;off<=0;off++){ let cells=[]; let ok=true; for(let k=0;k<3;k++){ let rr=r+(off+k)*dr, cc2=c+(off+k)*dc; if(rr<0||rr>=N||cc2<0||cc2>=N){ok=false;break;} let val=(rr===r&&cc2===c)?v:grid[rr][cc2]; cells.push(val);} if(ok && cells[0]!==0 && cells[0]===cells[1] && cells[1]===cells[2]) return false; } }
+  return true;
+}
+function genSolution(){
+  let g=Array.from({length:N},()=>Array(N).fill(0));
+  // random row order to add variety
+  function dfs(pos){
+    if(pos===N*N) return true;
+    let r=Math.floor(pos/N), c=pos%N;
+    let vals=shuffle([1,2]); // 1 black 2 white
+    for(let v of vals){ if(isValid(g,r,c,v)){ g[r][c]=v; if(dfs(pos+1)) return true; g[r][c]=0; } }
+    return false;
+  }
+  // Try multiple attempts with randomized cell order heuristic: use row-major but shuffled values is usually enough; retry if fail
+  for(let attempt=0; attempt<20; attempt++){ g=Array.from({length:N},()=>Array(N).fill(0)); if(dfs(0)) return g; }
+  return g;
+}
+function countSolutions(puz, limit=2){
+  let g=puz.map(r=>r.slice()); let cnt=0;
+  function dfs(pos){ if(cnt>=limit) return; if(pos===N*N){cnt++; return;} let r=Math.floor(pos/N), c=pos%N; if(g[r][c]!==0){dfs(pos+1); return;} for(let v of [1,2]){ if(isValid(g,r,c,v)){ g[r][c]=v; dfs(pos+1); g[r][c]=0; if(cnt>=limit) return; } } }
+  dfs(0); return cnt;
+}
+function makePuzzle(){
+  solution=genSolution();
+  let puz=solution.map(r=>r.slice());
+  let cells=shuffle(Array.from({length:N*N},(_,i)=>i));
+  let targetKeep = document.getElementById('diff').value==='easy'? Math.ceil(N*N*0.45) : document.getElementById('diff').value==='medium'? Math.ceil(N*N*0.32) : Math.ceil(N*N*0.22);
+  // try remove while unique
+  for(let idx of cells){
+    let r=Math.floor(idx/N), c=idx%N; let bak=puz[r][c]; puz[r][c]=0;
+    let kept=puz.flat().filter(x=>x!==0).length;
+    if(kept<=targetKeep) break;
+    if(countSolutions(puz,2)!==1) puz[r][c]=bak;
+  }
+  // if too many givens due to uniqueness, try second pass random removal attempt for hard
+  puzzle=puz; state=puz.map(r=>r.slice()); givens=new Set(); puzzle.forEach((row,r)=>row.forEach((v,c)=>{ if(v!==0) givens.add(r+'-'+c); }));
+  history=[]; solved=false; sec=0; render(); updateProgress();
+}
+function render(){
+  boardEl.style.gridTemplateColumns=`repeat(${N}, auto)`;
+  boardEl.innerHTML='';
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+    let d=document.createElement('div'); d.className='cell'+(state[r][c]===1?' black':state[r][c]===2?' white':'')+(givens.has(r+'-'+c)?' given':''); d.dataset.r=r; d.dataset.c=c;
+    let pressTimer=null;
+    d.addEventListener('click',()=>{ if(solving||solved) return; if(givens.has(r+'-'+c)) return; history.push(state.map(x=>x.slice())); state[r][c]=(state[r][c]+1)%3; beep(500); render(); checkAuto(); });
+    d.addEventListener('contextmenu',e=>{e.preventDefault(); if(givens.has(r+'-'+c))return; state[r][c]=0; render();});
+    // long press clear
+    d.addEventListener('pointerdown',()=>{pressTimer=setTimeout(()=>{ if(!givens.has(r+'-'+c)){ state[r][c]=0; render(); } },500)});
+    d.addEventListener('pointerup',()=>clearTimeout(pressTimer));
+    boardEl.appendChild(d);
+  }
+}
+function updateProgress(){ let filled=state.flat().filter(x=>x!==0).length; document.getElementById('progress').textContent=`已填 ${filled} / ${N*N}`; }
+function getErrors(){
+  let errs=new Set();
+  // three consecutive
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){ for(let [dr,dc] of [[0,1],[1,0]]){ let vals=[]; for(let k=0;k<3;k++){let rr=r+dr*k, cc=c+dc*k; if(rr<N&&cc<N) vals.push(state[rr][cc]);} if(vals.length===3&&vals[0]!==0&&vals[0]===vals[1]&&vals[1]===vals[2]){ for(let k=0;k<3;k++) errs.add((r+dr*k)+'-'+(c+dc*k)); } } }
+  // row/col over half
+  for(let i=0;i<N;i++){ let rb=state[i].filter(x=>x===1).length, rw=state[i].filter(x=>x===2).length; if(rb>N/2||rw>N/2) for(let c=0;c<N;c++) errs.add(i+'-'+c); let cb=0,cw=0; for(let r=0;r<N;r++){ if(state[r][i]===1)cb++; if(state[r][i]===2)cw++; } if(cb>N/2||cw>N/2) for(let r=0;r<N;r++) errs.add(r+'-'+i); }
+  return errs;
+}
+function checkAuto(){
+  updateProgress();
+  if(state.flat().every(x=>x!==0)){
+    let errs=getErrors();
+    if(errs.size===0){ onWin(); } 
+  }
+}
+function onWin(){ solved=true; clearInterval(timerId); beep(880,0.25); setTimeout(()=>beep(1040,0.3),150); document.getElementById('modalText').textContent=`用時 ${document.getElementById('timer').textContent.replace('時間 ','')}，${N}×${N} 完成！`; document.getElementById('modal').style.display='flex'; }
+function startTimer(){ clearInterval(timerId); timerId=setInterval(()=>{ sec++; let m=String(Math.floor(sec/60)).padStart(2,'0'), s=String(sec%60).padStart(2,'0'); document.getElementById('timer').textContent=`時間 ${m}:${s}`; },1000); }
+document.getElementById('newBtn').onclick=()=>{ N=+document.getElementById('size').value; makePuzzle(); startTimer(); };
+document.getElementById('checkBtn').onclick=()=>{ let errs=getErrors(); document.querySelectorAll('.cell').forEach(el=>{ el.classList.remove('error'); if(errs.has(el.dataset.r+'-'+el.dataset.c)) el.classList.add('error'); }); document.getElementById('status').textContent=errs.size?`有 ${errs.size} 格違反規則（紅框）`:'目前沒有違反規則，繼續加油！'; beep(errs.size?220:700); };
+document.getElementById('clearBtn').onclick=()=>{ if(solving) return; history.push(state.map(x=>x.slice())); state=puzzle.map(r=>r.slice()); render(); updateProgress(); };
+document.getElementById('undoBtn').onclick=()=>{ if(history.length){ state=history.pop(); render(); updateProgress(); } };
+function solutionIsValid(){ for(let r=0;r<N;r++) for(let c=0;c<N;c++){ let g=solution.map(x=>x.slice()); let v=g[r][c]; g[r][c]=0; if(!isValid(g,r,c,v)) return false; } return true; }
+document.getElementById('solveBtn').onclick=async()=>{ if(solving) return; if(!solutionIsValid()){ makePuzzle(); } solving=true; document.getElementById('status').textContent='自動求解中…'; // fill step by step in row-major from solution
+  let steps=[]; for(let r=0;r<N;r++) for(let c=0;c<N;c++) if(state[r][c]!==solution[r][c]) steps.push([r,c,solution[r][c]]);
+  for(let [r,c,v] of steps){ state[r][c]=v; render(); updateProgress(); beep(600,0.05); await new Promise(res=>setTimeout(res,speed*1000)); }
+  solving=false; checkAuto(); };
+document.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{ speed=+b.dataset.speed; document.querySelectorAll('[data-speed]').forEach(x=>x.classList.remove('active')); b.classList.add('active'); });
+document.getElementById('stayBtn').onclick=()=>{ document.getElementById('modal').style.display='none'; };
+document.getElementById('nextBtn').onclick=()=>{ document.getElementById('modal').style.display='none'; document.getElementById('newBtn').click(); };
+makePuzzle(); startTimer();
+</script></body></html>

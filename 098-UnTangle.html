@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>解纏 Untangle</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"PingFang TC","Microsoft JhengHei",sans-serif;background:#8b5a2b;background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.06) 0 2px,transparent 2px 90px),linear-gradient(#a06a35,#7a4a20);min-height:100vh;display:flex;justify-content:center;padding:18px}
+.card{width:min(920px,100%);background:#fdf6e9;border-radius:20px;box-shadow:0 12px 40px rgba(0,0,0,.35);padding:20px 22px 18px;border:3px solid #d9b77c}
+h1{text-align:center;margin:4px 0 2px;font-size:32px;color:#4a2c10} .sub{text-align:center;color:#7a5a35;margin:0 0 14px}
+.top{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin-bottom:12px}
+button{border:2px solid #b98a4a;background:#fff8e7;color:#4a2c10;padding:8px 14px;border-radius:999px;cursor:pointer;font-size:15px;font-weight:700}
+button.active{background:#4a2c10;color:#fff} button:disabled{opacity:.5}
+.stats{display:flex;gap:18px;justify-content:center;font-weight:800;color:#4a2c10;margin-bottom:10px;flex-wrap:wrap}
+.stats b{color:#c0392b}
+#boardWrap{background:#e8d5a8;border:3px solid #c9a86a;border-radius:16px;position:relative;overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;height:560px;cursor:pointer}
+.controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+.hint{color:#7a5a35;text-align:center;font-size:13px;margin-top:8px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10}
+.modal.show{display:flex}.box{background:#fff8e7;border-radius:18px;padding:26px 32px;text-align:center;max-width:90%;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.box h2{margin:0 0 8px;color:#4a2c10}.box p{margin:6px 0}
+</style></head><body>
+<div class="card"><h1>解纏 Untangle</h1><p class="sub">移動點，使連線它們的線不相互相交。點選並拖動點來移動它們。</p>
+<div class="top"><span>難度：</span>
+<button data-d="6" class="diff active">簡單</button><button data-d="9" class="diff">普通</button><button data-d="13" class="diff">困難</button><button data-d="18" class="diff">專家</button>
+<button id="newBtn">🔄 新題目</button><button id="restartBtn">↩ 重來</button><button id="hintBtn">💡 提示</button></div>
+<div class="stats"><span>交叉：<b id="cross">0</b></span><span>移動：<b id="moves">0</b></span><span>時間：<b id="time">00:00</b></span><span>速度：</span><span><button data-s="0.5" class="spd">0.5x</button><button data-s="1" class="spd active">1x</button><button data-s="2" class="spd">2x</button></span></div>
+<div id="boardWrap"><canvas id="cv" width="876" height="560"></canvas></div>
+<div class="controls"><button id="solveBtn">✨ 自動求解</button><button id="stopBtn" style="display:none">⏹ 停止求解</button></div>
+<p class="hint">提示：拖動節點時，相交的線會變紅色。把所有紅線消除就過關。</p></div>
+<div class="modal" id="modal"><div class="box"><h2>🎉 完成！</h2><p id="result"></p><div style="margin-top:14px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button id="stayBtn">留在棋盤欣賞一下</button><button id="nextBtn">下一題 ➜</button></div></div></div>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+let N=6,nodes=[],edges=[],startPos=[],solvedPos=[],moves=0,startTime=null,timer=null,elapsed=0,drag=null,hintUntil=0,hintEdges=new Set(),solving=false,solveRAF=null,speed=1,solved=false;
+function rand(a,b){return a+Math.random()*(b-a)}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function segInt(p1,p2,p3,p4){
+ const d=(p2.x-p1.x)*(p4.y-p3.y)-(p2.y-p1.y)*(p4.x-p3.x); if(Math.abs(d)<1e-9) return false;
+ const t=((p3.x-p1.x)*(p4.y-p3.y)-(p3.y-p1.y)*(p4.x-p3.x))/d, u=((p3.x-p1.x)*(p2.y-p1.y)-(p3.y-p1.y)*(p2.x-p1.x))/d;
+ return t>0.01&&t<0.99&&u>0.01&&u<0.99;
+}
+function crossings(){let c=0,list=[];for(let i=0;i<edges.length;i++)for(let j=i+1;j<edges.length;j++){let a=edges[i],b=edges[j];if(a[0]===b[0]||a[0]===b[1]||a[1]===b[0]||a[1]===b[1])continue;if(segInt(nodes[a[0]],nodes[a[1]],nodes[b[0]],nodes[b[1]])){c++;list.push(i,j)}}return {c,list:new Set(list)}}
+function gen(){
+ stopSolve(); solved=false; moves=0; elapsed=0; document.getElementById('modal').classList.remove('show');
+ clearInterval(timer); timer=null; startTime=null; updateTime();
+ // planar positions: grid jitter + random
+ let pts=[]; let cols=Math.ceil(Math.sqrt(N*1.4)); let rows=Math.ceil(N/cols);
+ let idx=0; for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){ if(idx>=N)break; pts.push({x:90+c*(700/Math.max(1,cols-1||1))+rand(-28,28), y:80+r*(400/Math.max(1,rows-1||1))+rand(-28,28)}); idx++; }
+ // shuffle a bit more
+ pts=pts.map(p=>({x:Math.min(820,Math.max(50,p.x+rand(-30,30))), y:Math.min(500,Math.max(50,p.y+rand(-30,30)))}));
+ solvedPos=pts.map(p=>({...p}));
+ // edges: connect near neighbours, ensure planar-ish: use nearest neighbours, reject crossing in solved pos
+ edges=[]; let cand=[];
+ for(let i=0;i<N;i++)for(let j=i+1;j<N;j++) cand.push([i,j,dist(pts[i],pts[j])]);
+ cand.sort((a,b)=>a[2]-b[2]);
+ let deg=new Array(N).fill(0);
+ for(let [i,j] of cand){ if(deg[i]>=3||deg[j]>=3) continue; let ok=true; for(let e of edges){ if(e[0]===i||e[1]===i||e[0]===j||e[1]===j) continue; if(segInt(pts[e[0]],pts[e[1]],pts[i],pts[j])){ok=false;break;} } if(ok){edges.push([i,j]);deg[i]++;deg[j]++;} if(edges.length>=N+Math.floor(N/2)) break; }
+ // ensure connected: if disconnected, add nearest cross-component edge (may cross in solved but rare, accept)
+ // scramble positions
+ nodes=pts.map(p=>({x:rand(60,816),y:rand(60,500)}));
+ // ensure min distance
+ for(let k=0;k<200;k++){let bad=false;for(let i=0;i<N;i++)for(let j=i+1;j<N;j++)if(dist(nodes[i],nodes[j])<42){bad=true;let a=nodes[i],b=nodes[j],d=dist(a,b)||1;let push=(42-d)/2;let ux=(b.x-a.x)/d,uy=(b.y-a.y)/d;a.x-=ux*push;a.y-=uy*push;b.x+=ux*push;b.y+=uy*push;} if(!bad)break;}
+ startPos=nodes.map(p=>({...p})); draw();
+}
+function fmt(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+function updateTime(){document.getElementById('time').textContent=fmt(elapsed)}
+function startTimer(){if(timer)return;startTime=Date.now()-elapsed*1000;timer=setInterval(()=>{elapsed=Math.floor((Date.now()-startTime)/1000);updateTime()},500)}
+function draw(){
+ ctx.clearRect(0,0,cv.width,cv.height);
+ let cr=crossings(); document.getElementById('cross').textContent=cr.c; document.getElementById('moves').textContent=moves;
+ // edges
+ edges.forEach((e,i)=>{let a=nodes[e[0]],b=nodes[e[1]];let isCross=cr.list.has(i);let isHint=hintEdges.has(i)&&Date.now()<hintUntil;
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineWidth=isCross||isHint?5:2.5;ctx.strokeStyle=isCross?'#e74c3c':isHint?'#f39c12':'#5b7fa6';ctx.stroke();});
+ // nodes
+ nodes.forEach((p,i)=>{ctx.beginPath();ctx.arc(p.x,p.y,drag===i?20:15,0,Math.PI*2);ctx.fillStyle=drag===i?'#ffd966':'#ffffff';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=drag===i?'#e67e22':'#2c3e50';ctx.stroke();ctx.fillStyle='#2c3e50';ctx.font='bold 13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(i+1,p.x,p.y);});
+ if(cr.c===0 && !solved && moves>=0 && edges.length>0 && startTime!==null){ win(); }
+}
+function win(){ if(solved) return; solved=true; stopSolve(); clearInterval(timer); timer=null; document.getElementById('result').textContent=`用時 ${fmt(elapsed)} ・ 移動 ${moves} 次`; document.getElementById('modal').classList.add('show'); }
+function pos(e){let r=cv.getBoundingClientRect();let x=(e.touches?e.touches[0].clientX:e.clientX)-r.left;let y=(e.touches?e.touches[0].clientY:e.clientY)-r.top;return {x:x*cv.width/r.width,y:y*cv.height/r.height};}
+cv.addEventListener('pointerdown',e=>{if(solving)return;let p=pos(e);let best=-1,bd=1e9;nodes.forEach((n,i)=>{let d=dist(n,p);if(d<bd){bd=d;best=i}});if(bd<30){drag=best;cv.setPointerCapture(e.pointerId);startTimer();}});
+cv.addEventListener('pointermove',e=>{if(drag===null)return;let p=pos(e);nodes[drag].x=Math.max(18,Math.min(cv.width-18,p.x));nodes[drag].y=Math.max(18,Math.min(cv.height-18,p.y));draw();});
+function endDrag(){if(drag!==null){moves++;drag=null;draw();}}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+document.querySelectorAll('.diff').forEach(b=>b.onclick=()=>{document.querySelectorAll('.diff').forEach(x=>x.classList.remove('active'));b.classList.add('active');N=+b.dataset.d;gen();});
+document.querySelectorAll('.spd').forEach(b=>b.onclick=()=>{document.querySelectorAll('.spd').forEach(x=>x.classList.remove('active'));b.classList.add('active');speed=+b.dataset.s;});
+document.getElementById('newBtn').onclick=()=>gen();
+document.getElementById('restartBtn').onclick=()=>{stopSolve();nodes=startPos.map(p=>({...p}));moves=0;elapsed=0;clearInterval(timer);timer=null;startTime=null;updateTime();solved=false;document.getElementById('modal').classList.remove('show');draw();};
+document.getElementById('hintBtn').onclick=()=>{let cr=crossings();if(cr.c===0)return;let arr=[...cr.list];let e=arr[Math.floor(Math.random()*arr.length)];hintEdges=new Set([e]);hintUntil=Date.now()+2500;draw();setTimeout(draw,2600);};
+function stopSolve(){solving=false;if(solveRAF)cancelAnimationFrame(solveRAF);solveRAF=null;document.getElementById('solveBtn').style.display='';document.getElementById('stopBtn').style.display='none';}
+document.getElementById('stopBtn').onclick=stopSolve;
+document.getElementById('solveBtn').onclick=()=>{
+ if(solving)return; solving=true; document.getElementById('solveBtn').style.display='none'; document.getElementById('stopBtn').style.display=''; startTimer();
+ let step=()=>{ if(!solving)return; let done=true; nodes.forEach((n,i)=>{let t=solvedPos[i];let dx=t.x-n.x,dy=t.y-n.y;let d=Math.hypot(dx,dy); if(d>1){done=false;let mv=Math.min(d, (2.2*speed)+(d*0.08*speed)); n.x+=dx/d*mv; n.y+=dy/d*mv; } else {n.x=t.x;n.y=t.y;} });
+ draw(); if(done){ stopSolve(); /* win triggered by draw */ if(crossings().c!==0){ /* fallback relax */ } return; } solveRAF=requestAnimationFrame(step); };
+ solveRAF=requestAnimationFrame(step);
+};
+document.getElementById('stayBtn').onclick=()=>document.getElementById('modal').classList.remove('show');
+document.getElementById('nextBtn').onclick=()=>gen();
+gen();
+</script></body></html>

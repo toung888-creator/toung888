@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>溫度計邏輯謎題 Thermometers</title>
+<style>
+:root{--ink:#3d2410;--red:#c92418}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;background:radial-gradient(120% 90% at 50% 0%,rgba(255,190,110,.22),transparent 55%),radial-gradient(90% 70% at 50% 115%,rgba(0,0,0,.55),transparent 60%),repeating-radial-gradient(ellipse 340px 90px at 18% 22%,rgba(0,0,0,.16) 0 2px,transparent 2px 26px),repeating-radial-gradient(ellipse 420px 110px at 86% 68%,rgba(255,205,140,.07) 0 2px,transparent 2px 30px),repeating-linear-gradient(93deg,rgba(0,0,0,.22) 0 2px,transparent 2px 7px,rgba(255,200,130,.06) 7px 9px,transparent 9px 15px),repeating-linear-gradient(0deg,transparent 0 118px,rgba(0,0,0,.45) 118px 121px,rgba(255,205,140,.10) 121px 123px),linear-gradient(160deg,#5a3418,#40230f 38%,#2e1a0c 72%,#211105);background-attachment:fixed}
+main{max-width:760px;margin:0 auto;padding:28px 16px 48px}
+h1{font-family:"Songti TC","PMingLiU","Noto Serif TC",serif;text-align:center;font-size:clamp(26px,6vw,40px);margin:0 0 8px;color:#ffedc4;text-shadow:0 2px 0 rgba(0,0,0,.65),0 -1px 0 rgba(255,220,160,.35),0 6px 18px rgba(0,0,0,.55)}
+.rules{text-align:center;color:#f2ddb4;text-shadow:0 1px 0 rgba(0,0,0,.7),0 2px 10px rgba(0,0,0,.45);line-height:1.7;margin:0 auto 20px;max-width:560px}
+.card{border-radius:24px;padding:14px;background:repeating-linear-gradient(91deg,rgba(146,92,36,.13) 0 2px,transparent 2px 9px,rgba(255,246,220,.20) 9px 11px,transparent 11px 19px),repeating-radial-gradient(ellipse 300px 70px at 80% 0%,rgba(146,92,36,.12) 0 2px,transparent 2px 24px),linear-gradient(165deg,#f6d79b,#eec27f 45%,#dfa95c);border:2px solid #7c4d1c;box-shadow:inset 0 2px 0 rgba(255,248,225,.85),inset 0 -3px 0 rgba(122,74,28,.55),0 14px 30px rgba(0,0,0,.5)}
+.boardcard{border-radius:28px;background:repeating-linear-gradient(91deg,rgba(110,64,22,.16) 0 2px,transparent 2px 8px,rgba(255,240,205,.14) 8px 10px,transparent 10px 17px),linear-gradient(160deg,#c98d45,#a96f2e 50%,#8a5620);border:2px solid #5d3a14;box-shadow:inset 0 3px 0 rgba(255,232,190,.8),inset 0 -6px 0 rgba(70,40,10,.65),0 26px 48px rgba(0,0,0,.62),0 8px 0 rgba(43,24,6,.85),0 10px 18px rgba(0,0,0,.5)}
+.controls{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-bottom:16px}
+.group{display:flex;align-items:center;gap:6px}
+.group span{font-weight:800;font-size:14px;color:#4a2c10;text-shadow:0 1px 0 rgba(255,246,222,.8)}
+.seg{display:flex;background:linear-gradient(180deg,rgba(96,56,18,.55),rgba(140,90,38,.45));border-radius:999px;padding:3px;box-shadow:inset 0 3px 6px rgba(60,34,8,.65),inset 0 -1px 0 rgba(255,244,214,.7)}
+.seg button{border:0;background:transparent;padding:7px 13px;min-height:38px;border-radius:999px;font:inherit;font-weight:800;cursor:pointer;color:#4a2c10;text-shadow:0 1px 0 rgba(255,244,214,.65);transition:transform .06s,box-shadow .06s}
+.seg button:hover{background:rgba(255,240,205,.45)}
+.seg button.active{color:#ffedc4;text-shadow:0 1px 0 rgba(0,0,0,.6);background:repeating-linear-gradient(91deg,rgba(0,0,0,.14) 0 2px,transparent 2px 8px),linear-gradient(180deg,#7a4a1e,#54300f);box-shadow:inset 0 2px 0 rgba(255,226,175,.55),inset 0 -3px 0 rgba(0,0,0,.5),0 3px 6px rgba(60,34,8,.55)}
+.seg button.active:active{transform:translateY(2px);box-shadow:inset 0 3px 7px rgba(0,0,0,.6)}
+.boardwrap{max-width:580px;margin:0 auto}
+svg{width:100%;height:auto;display:block;touch-action:none;user-select:none;-webkit-user-select:none;filter:drop-shadow(0 4px 5px rgba(70,40,10,.35))}
+svg text{pointer-events:none;font-family:inherit}
+.hit{fill:transparent;cursor:pointer}
+.hit:hover{fill:rgba(201,36,24,.13)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px}
+.actions button,.panel button{font:inherit;font-weight:800;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid #6e441a;cursor:pointer;color:var(--ink);text-shadow:0 1px 0 rgba(255,246,222,.8);background:repeating-linear-gradient(91deg,rgba(146,92,36,.15) 0 2px,transparent 2px 8px,rgba(255,248,226,.22) 8px 10px,transparent 10px 16px),linear-gradient(180deg,#f8dca6,#eec27f 55%,#dda656);box-shadow:inset 0 2px 0 rgba(255,250,232,.95),inset 0 -4px 0 rgba(122,74,28,.55),0 5px 0 #5d3a14,0 10px 18px rgba(0,0,0,.5);transition:transform .06s,box-shadow .06s,filter .15s}
+.actions button:hover,.panel button:hover{filter:brightness(1.05)}
+.actions button:active,.panel button:active{transform:translateY(4px);box-shadow:inset 0 3px 8px rgba(96,56,18,.55),0 1px 0 #5d3a14,0 3px 8px rgba(0,0,0,.45)}
+.actions button.primary,.panel button.primary{padding:0 20px;border-color:#6d0f08;color:#fff3e2;text-shadow:0 1px 0 rgba(80,5,0,.7);background:repeating-linear-gradient(91deg,rgba(0,0,0,.12) 0 2px,transparent 2px 8px,rgba(255,210,180,.16) 8px 10px,transparent 10px 16px),linear-gradient(180deg,#f0563c,#d92b20 55%,#a8160e);box-shadow:inset 0 2px 0 rgba(255,220,200,.85),inset 0 -4px 0 rgba(90,8,2,.6),0 5px 0 #5d0d06,0 10px 18px rgba(0,0,0,.5)}
+.actions button.primary:active,.panel button.primary:active{box-shadow:inset 0 3px 8px rgba(90,8,2,.65),0 1px 0 #5d0d06,0 3px 8px rgba(0,0,0,.45)}
+.actions button:disabled{opacity:.45;cursor:default}
+#msg{max-width:580px;margin:14px auto 0;text-align:center;line-height:1.7;color:#f2ddb4;text-shadow:0 1px 0 rgba(0,0,0,.7),0 2px 10px rgba(0,0,0,.45);min-height:28px}
+.legend{text-align:center;color:#f2ddb4;text-shadow:0 1px 0 rgba(0,0,0,.7);font-size:14px;margin-top:12px}
+#overlay{position:fixed;inset:0;background:rgba(24,12,3,.66);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+#overlay.show{display:flex}
+.panel{border-radius:24px;padding:32px 28px;text-align:center;max-width:420px;width:100%;background:repeating-linear-gradient(91deg,rgba(146,92,36,.13) 0 2px,transparent 2px 9px,rgba(255,246,220,.20) 9px 11px,transparent 11px 19px),linear-gradient(165deg,#f6d79b,#eec27f 45%,#dfa95c);border:2px solid #7c4d1c;box-shadow:inset 0 2px 0 rgba(255,248,225,.85),inset 0 -3px 0 rgba(122,74,28,.55),0 24px 60px rgba(0,0,0,.55)}
+.panel h2{font-family:"Songti TC","PMingLiU",serif;font-size:32px;margin:10px 0 6px;color:#3d2410;text-shadow:0 1px 0 rgba(255,246,222,.85)}
+.panel p{color:#5b3a1a;line-height:1.7}
+.panel .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.trophy{font-size:44px}
+</style>
+</head>
+<body>
+<main>
+<h1>溫度計邏輯謎題 Thermometers</h1>
+<p class="rules">從球泡起不留空隙地填滿溫度計，並符合每行（橫列）、每列（直行）的填充數。點選格子填充到該格，再點目前末端可退一格；拖曳可連續調整，右鍵或長按標記 ✕。</p>
+<div class="card controls">
+<div class="group"><span>尺寸</span><div class="seg" id="sizeSeg">
+<button data-size="6">6×6</button><button data-size="8" class="active">8×8</button><button data-size="10">10×10</button></div></div>
+<div class="group"><span>難度</span><div class="seg" id="diffSeg">
+<button data-diff="easy">簡單</button><button data-diff="normal" class="active">普通</button><button data-diff="hard">困難</button></div></div>
+<div class="group"><span>求解速度</span><div class="seg" id="speedSeg">
+<button data-speed="slow">慢</button><button data-speed="medium" class="active">中</button><button data-speed="fast">快</button></div></div>
+</div>
+<div class="card boardcard"><div class="boardwrap" id="board"></div></div>
+<div class="legend"><span style="color:#ff7a5c">●</span> 已填充　○ 球泡起點　✕ 確定不填</div>
+<div class="actions">
+<button class="primary" id="btnNew">新題目</button>
+<button id="btnClear">清空</button>
+<button id="btnCheck">檢查</button>
+<button id="btnSolve">自動求解</button>
+<button id="btnSound">音效：開</button>
+<button id="btnDownload">下載 HTML</button>
+</div>
+<p id="msg"></p>
+</main>
+<div id="overlay"><div class="panel">
+<div class="trophy">🏆</div><h2>完成了！</h2>
+<p>所有行列數字都符合，每支溫度計也都從球泡連續填充。</p>
+<div class="row"><button id="btnStay">留在棋盤欣賞一下</button>
+<button class="primary" id="btnNext">再來一題</button></div>
+</div></div>
+<script>
+var n=8,diff='normal',speed='medium',soundOn=true;
+var therms=[],solution=[],rowClues=[],colClues=[],fillArr=[],marks={},cellMap={};
+var solving=false,solveTimer=null,solveOrder=[],solveIdx=0,dismissed=false;
+var SPEEDS={slow:900,medium:500,fast:200};
+function $(id){return document.getElementById(id)}
+function randInt(m){return Math.floor(Math.random()*m)}
+function pick(a){return a[randInt(a.length)]}
+function neighbors(idx){var r=Math.floor(idx/n),c=idx%n,o=[];if(r>0)o.push(idx-n);if(r<n-1)o.push(idx+n);if(c>0)o.push(idx-1);if(c<n-1)o.push(idx+1);return o}
+function hasSingleton(un){var seen={},k;for(k in un){if(seen[k])continue;var size=0,stack=[+k];seen[k]=1;while(stack.length){var cur=stack.pop();size++;var ns=neighbors(cur);for(var i=0;i<ns.length;i++){if(un[ns[i]]&&!seen[ns[i]]){seen[ns[i]]=1;stack.push(ns[i])}}}if(size===1)return true}return false}
+function targetLen(){if(diff==='easy')return pick([2,3,3,4,4,5]);if(diff==='hard')return pick([3,4,5,5,6,6,7,7]);return pick([2,3,3,4,4,5,5,6])}
+function partition(){var turn=diff==='hard'?2.1:diff==='normal'?1.25:0.55;
+for(var attempt=0;attempt<400;attempt++){var un={},i;for(i=0;i<n*n;i++)un[i]=1;var th=[],failed=false;
+while(Object.keys(un).length){var starts=Object.keys(un).map(function(k){var idx=+k;return{idx:idx,s:neighbors(idx).filter(function(x){return un[x]}).length+Math.random()*1.6}}).sort(function(a,b){return a.s-b.s});
+var start=starts[0].idx,target=targetLen(),remain=Object.keys(un).length;
+if(remain-target===1)target=Math.max(2,target-1);target=Math.min(target,remain);
+var path=[start];delete un[start];var prevDir=null;
+while(path.length<target){var head=path[path.length-1];
+var opts=neighbors(head).filter(function(x){return un[x]});
+var safe=opts.filter(function(o){delete un[o];var bad=hasSingleton(un);un[o]=1;return !bad});
+if(!safe.length)break;var best=safe[0],bs=-1e9;
+for(var j=0;j<safe.length;j++){var o=safe[j];var dir=o-head===1?'R':o-head===-1?'L':o-head>0?'D':'U';
+var deg=neighbors(o).filter(function(x){return un[x]}).length;
+var sc=Math.random()*1.5+(3-deg)*0.55;
+if(prevDir&&dir!==prevDir)sc+=turn;
+if(prevDir&&dir===prevDir&&diff==='hard')sc-=0.7;
+if(sc>bs){bs=sc;best=o}}
+prevDir=best-head===1?'R':best-head===-1?'L':best-head>0?'D':'U';
+path.push(best);delete un[best]}
+if(path.length<2){failed=true;break}
+th.push(path.map(function(idx){return{r:Math.floor(idx/n),c:idx%n}}));
+if(hasSingleton(un)){failed=true;break}}
+if(failed)continue;
+var straight=th.filter(function(t){return t.every(function(p){return p.r===t[0].r})||t.every(function(p){return p.c===t[0].c})}).length;
+if(straight/th.length>0.68&&attempt<120)continue;
+return th}
+var order=[],r,c;for(r=0;r<n;r++){var cols=[];for(c=0;c<n;c++)cols.push(c);if(r%2)cols.reverse();for(c=0;c<n;c++)order.push({r:r,c:cols[c]})}
+var chunk=n===6?3:4,out=[];for(var i2=0;i2<order.length;i2+=chunk)out.push(order.slice(i2,i2+chunk));return out}
+function sampleSolution(){var total=therms.reduce(function(s,t){return s+t.length},0),best=[];
+for(var a=0;a<200;a++){var sol=therms.map(function(t){var len=t.length;
+if(diff==='hard'&&Math.random()<0.38)return Math.random()<0.5?0:len;
+if(diff==='easy')return 1+randInt(Math.max(1,len-1));
+return randInt(len+1)});best=sol;
+var ratio=sol.reduce(function(s,x){return s+x},0)/total;
+var lo=diff==='hard'?0.24:0.3,hi=diff==='hard'?0.76:0.7;
+if(ratio>=lo&&ratio<=hi)return sol}return best}
+function newPuzzle(){stopSolve();therms=partition();solution=sampleSolution();
+rowClues=[];colClues=[];var i;for(i=0;i<n;i++){rowClues.push(0);colClues.push(0)}
+cellMap={};therms.forEach(function(t,ti){t.forEach(function(p,pos){cellMap[p.r+','+p.c]=[ti,pos]});
+for(var k=0;k<solution[ti];k++){rowClues[t[k].r]++;colClues[t[k].c]++}});
+fillArr=therms.map(function(){return 0});marks={};dismissed=false;
+$('overlay').className='';setMsg('點選任一格，從球泡連續填充到該格；右鍵或長按可標記 ✕。');render()}
+function sums(){var rows=[],cols=[],i;for(i=0;i<n;i++){rows.push(0);cols.push(0)}
+therms.forEach(function(t,ti){for(var k=0;k<fillArr[ti];k++){rows[t[k].r]++;cols[t[k].c]++}});return{rows:rows,cols:cols}}
+function isComplete(){var s=sums();return s.rows.every(function(v,i){return v===rowClues[i]})&&s.cols.every(function(v,i){return v===colClues[i]})}
+function clueColor(cur,need){return cur===need?'#14632f':cur>need?'#c92418':'#3d2410'}
+function center(p){return[(p.c+1)*100+50,(p.r+1)*100+50]}
+function points(cells){return cells.map(function(p){var xy=center(p);return xy[0]+','+xy[1]}).join(' ')}
+function render(){var s=sums(),size=(n+1)*100,h='<svg viewBox="0 0 '+size+' '+size+'" role="group" aria-label="溫度計棋盤">';
+h+='<defs><linearGradient id="woodBoard" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6d79b"/><stop offset="0.45" stop-color="#eec27f"/><stop offset="1" stop-color="#dfa95c"/></linearGradient><linearGradient id="redColumn" x1="0" y1="0" x2="0.7" y2="1"><stop offset="0" stop-color="#ff8a66"/><stop offset="0.35" stop-color="#e83224"/><stop offset="0.75" stop-color="#c92418"/><stop offset="1" stop-color="#8f120c"/></linearGradient><radialGradient id="bulbRed" cx="0.34" cy="0.28" r="0.85"><stop offset="0" stop-color="#ffb199"/><stop offset="0.35" stop-color="#f0563c"/><stop offset="0.75" stop-color="#c92418"/><stop offset="1" stop-color="#7d0e08"/></radialGradient><radialGradient id="bulbEmpty" cx="0.34" cy="0.28" r="0.85"><stop offset="0" stop-color="#fff6de"/><stop offset="0.6" stop-color="#e8bd7d"/><stop offset="1" stop-color="#b97f3c"/></radialGradient><pattern id="woodGrain" width="170" height="46" patternUnits="userSpaceOnUse" patternTransform="rotate(1.5)"><path d="M0 8 Q 45 3 90 8 T 170 8" fill="none" stroke="rgba(146,92,36,0.20)" stroke-width="2.4"/><path d="M0 22 Q 55 28 105 21 T 170 23" fill="none" stroke="rgba(255,246,220,0.28)" stroke-width="2"/><path d="M0 37 Q 40 32 85 37 T 170 36" fill="none" stroke="rgba(122,74,28,0.14)" stroke-width="1.8"/></pattern></defs>';
+h+='<rect x="3" y="3" width="'+(size-6)+'" height="'+(size-6)+'" rx="26" fill="url(#woodBoard)" stroke="#5d3a14" stroke-width="5"/><rect x="3" y="3" width="'+(size-6)+'" height="'+(size-6)+'" rx="26" fill="url(#woodGrain)"/><rect x="12" y="12" width="'+(size-24)+'" height="'+(size-24)+'" rx="20" fill="none" stroke="rgba(255,248,225,0.75)" stroke-width="3"/><rect x="17" y="17" width="'+(size-34)+'" height="'+(size-34)+'" rx="17" fill="none" stroke="rgba(122,74,28,0.45)" stroke-width="2.5"/>';
+var r,c,i;
+for(r=0;r<n;r++)for(c=0;c<n;c++)h+='<rect x="'+((c+1)*100+2)+'" y="'+((r+1)*100+2)+'" width="96" height="96" rx="10" fill="'+((r+c)%2===0?'rgba(255,240,205,0.30)':'rgba(146,92,36,0.10)')+'" stroke="rgba(122,74,28,0.38)" stroke-width="2"/>';
+for(c=0;c<n;c++){h+='<text x="'+((c+1)*100+50)+'" y="55" text-anchor="middle" dominant-baseline="central" font-size="46" font-weight="800" fill="rgba(255,248,225,0.75)">'+colClues[c]+'</text>';h+='<text x="'+((c+1)*100+50)+'" y="52" text-anchor="middle" dominant-baseline="central" font-size="46" font-weight="800" fill="'+clueColor(s.cols[c],colClues[c])+'">'+colClues[c]+'</text>'}
+for(r=0;r<n;r++){h+='<text x="50" y="'+((r+1)*100+53)+'" text-anchor="middle" dominant-baseline="central" font-size="46" font-weight="800" fill="rgba(255,248,225,0.75)">'+rowClues[r]+'</text>';h+='<text x="50" y="'+((r+1)*100+50)+'" text-anchor="middle" dominant-baseline="central" font-size="46" font-weight="800" fill="'+clueColor(s.rows[r],rowClues[r])+'">'+rowClues[r]+'</text>'}
+h+='<line x1="42" y1="68" x2="70" y2="38" stroke="rgba(70,40,10,0.4)" stroke-width="17" stroke-linecap="round"/><line x1="40" y1="64" x2="68" y2="34" stroke="#1a1005" stroke-width="17" stroke-linecap="round"/><line x1="40" y1="64" x2="68" y2="34" stroke="#e8bd7d" stroke-width="9" stroke-linecap="round"/><circle cx="38" cy="72" r="17" fill="rgba(70,40,10,0.4)"/><circle cx="36" cy="68" r="17" fill="#1a1005"/><circle cx="36" cy="68" r="12" fill="url(#bulbRed)"/><circle cx="32" cy="64" r="3.5" fill="rgba(255,255,255,0.75)"/>';
+therms.forEach(function(t,ti){var pts=points(t);
+h+='<polyline points="'+pts+'" fill="none" stroke="rgba(70,40,10,0.35)" stroke-width="82" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 5)"/>';
+h+='<polyline points="'+pts+'" fill="none" stroke="#1a1005" stroke-width="82" stroke-linejoin="round" stroke-linecap="round"/>';
+h+='<polyline points="'+pts+'" fill="none" stroke="#a97a3e" stroke-width="64" stroke-linejoin="round" stroke-linecap="round"/>';
+h+='<polyline points="'+pts+'" fill="none" stroke="#e3b978" stroke-width="58" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 3)"/>';
+h+='<polyline points="'+pts+'" fill="none" stroke="rgba(255,246,220,0.5)" stroke-width="14" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 20)"/>';
+if(fillArr[ti]>=2){var fp=points(t.slice(0,fillArr[ti]));
+h+='<polyline points="'+fp+'" fill="none" stroke="rgba(70,10,4,0.45)" stroke-width="64" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 6)"/>';
+h+='<polyline points="'+fp+'" fill="none" stroke="url(#redColumn)" stroke-width="64" stroke-linejoin="round" stroke-linecap="round"/>';
+h+='<polyline points="'+fp+'" fill="none" stroke="rgba(255,255,255,0.32)" stroke-width="16" stroke-linejoin="round" stroke-linecap="round" transform="translate(-11 -11)"/>'}
+var b=center(t[0]);
+h+='<circle cx="'+(b[0]+2)+'" cy="'+(b[1]+6)+'" r="46" fill="rgba(70,40,10,0.4)"/><circle cx="'+b[0]+'" cy="'+b[1]+'" r="46" fill="#1a1005"/><circle cx="'+b[0]+'" cy="'+b[1]+'" r="37" fill="url(#'+(fillArr[ti]>0?'bulbRed':'bulbEmpty')+')"/>';
+h+='<ellipse cx="'+(b[0]-13)+'" cy="'+(b[1]-15)+'" rx="11" ry="7" fill="rgba(255,255,255,0.65)" transform="rotate(-32 '+(b[0]-13)+' '+(b[1]-15)+')"/>'});
+for(var key in marks){var parts=key.split(','),mr=+parts[0],mc=+parts[1];
+h+='<text x="'+((mc+1)*100+50)+'" y="'+((mr+1)*100+55)+'" text-anchor="middle" dominant-baseline="central" font-size="46" font-weight="800" fill="rgba(255,248,225,0.8)">✕</text>';
+h+='<text x="'+((mc+1)*100+50)+'" y="'+((mr+1)*100+52)+'" text-anchor="middle" dominant-baseline="central" font-size="46" font-weight="800" fill="#4a2c10">✕</text>'}
+for(r=0;r<n;r++)for(c=0;c<n;c++)h+='<rect class="hit" x="'+((c+1)*100)+'" y="'+((r+1)*100)+'" width="100" height="100" data-r="'+r+'" data-c="'+c+'"/>';
+h+='</svg>';$('board').innerHTML=h}
+function setMsg(t){$('msg').textContent=t}
+var audioCtx=null;
+function beep(freq,delay,dur,gain,type){if(!soundOn)return;
+try{if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+if(audioCtx.state==='suspended')audioCtx.resume();
+var t=audioCtx.currentTime+(delay||0),o=audioCtx.createOscillator(),g=audioCtx.createGain();
+o.type=type||'sine';o.frequency.value=freq;
+g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(gain||0.1,t+0.02);
+g.gain.exponentialRampToValueAtTime(0.0001,t+(dur||0.18));
+o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+(dur||0.18)+0.05)}catch(e){}}
+function soundFill(pos){beep(500+pos*45,0,0.16,0.1)}
+function soundCancel(){beep(330,0,0.16,0.08)}
+function soundComplete(){[523,659,784,1046].forEach(function(f,i){beep(f,i*0.13,0.32,0.11)})}
+function afterChange(){render();
+if(isComplete()&&!dismissed){$('overlay').className='show';soundComplete()}}
+function setFill(ti,val){fillArr[ti]=val;
+therms[ti].forEach(function(p,pos){if(pos<val)delete marks[p.r+','+p.c]})}
+function applyClick(ti,pos){var cur=fillArr[ti],next;
+if(pos===0)next=cur>0?0:1;
+else if(cur===pos+1)next=pos;
+else next=pos+1;
+setFill(ti,next);if(next>cur)soundFill(pos);else soundCancel();afterChange()}
+function toggleMark(r,c){var info=cellMap[r+','+c];if(!info)return;
+if(info[1]<fillArr[info[0]])return;var key=r+','+c;
+if(marks[key])delete marks[key];else marks[key]=1;
+beep(240,0,0.1,0.05,'triangle');render()}
+function cellFromEvent(e){var svg=$('board').querySelector('svg');if(!svg)return null;
+var rect=svg.getBoundingClientRect(),size=(n+1)*100;
+var x=(e.clientX-rect.left)/rect.width*size,y=(e.clientY-rect.top)/rect.height*size;
+var c=Math.floor(x/100)-1,r=Math.floor(y/100)-1;
+if(r<0||c<0||r>=n||c>=n)return null;return{r:r,c:c}}
+var drag=null,longTimer=null;
+$('board').addEventListener('pointerdown',function(e){if(e.button!==0||solving)return;
+var cell=cellFromEvent(e);if(!cell)return;var info=cellMap[cell.r+','+cell.c];
+drag={ti:info[0],pos:info[1],r:cell.r,c:cell.c,dragged:false,long:false};
+longTimer=setTimeout(function(){if(drag){drag.long=true;toggleMark(drag.r,drag.c)}},550)});
+$('board').addEventListener('pointermove',function(e){if(!drag||drag.long)return;
+var cell=cellFromEvent(e);if(!cell)return;
+if(cell.r!==drag.r||cell.c!==drag.c){if(longTimer)clearTimeout(longTimer)}
+var info=cellMap[cell.r+','+cell.c];
+if(info[0]===drag.ti&&(cell.r!==drag.r||cell.c!==drag.c)){
+drag.dragged=true;var next=info[1]+1;
+if(fillArr[drag.ti]!==next){var up=next>fillArr[drag.ti];setFill(drag.ti,next);
+if(up)soundFill(info[1]);else soundCancel();afterChange()}}});
+function endPointer(e){if(longTimer)clearTimeout(longTimer);
+if(!drag)return;var d=drag;drag=null;
+if(d.long||d.dragged)return;var cell=cellFromEvent(e);
+if(cell&&cell.r===d.r&&cell.c===d.c)applyClick(d.ti,d.pos)}
+$('board').addEventListener('pointerup',endPointer);
+$('board').addEventListener('pointercancel',function(){drag=null;if(longTimer)clearTimeout(longTimer)});
+$('board').addEventListener('contextmenu',function(e){e.preventDefault();if(solving)return;
+var cell=cellFromEvent(e);if(cell)toggleMark(cell.r,cell.c)});
+function segWire(id,attr,fn){var box=$(id);box.addEventListener('click',function(e){
+var btn=e.target.closest('button');if(!btn)return;
+box.querySelectorAll('button').forEach(function(b){b.className=''});btn.className='active';
+fn(btn.getAttribute(attr))})}
+segWire('sizeSeg','data-size',function(v){n=+v;newPuzzle()});
+segWire('diffSeg','data-diff',function(v){diff=v;newPuzzle()});
+segWire('speedSeg','data-speed',function(v){speed=v;if(solving)startTimer()});
+$('btnNew').onclick=newPuzzle;
+$('btnClear').onclick=function(){fillArr=therms.map(function(){return 0});marks={};dismissed=false;
+setMsg('已清空，重新開始吧。');soundCancel();render()};
+$('btnCheck').onclick=function(){var s=sums(),errs=[],i;
+for(i=0;i<n;i++){var d=s.rows[i]-rowClues[i];
+if(d>0)errs.push('第'+(i+1)+'行（橫列）超過 '+d+' 格');
+else if(d<0)errs.push('第'+(i+1)+'行（橫列）還差 '+(-d)+' 格')}
+for(i=0;i<n;i++){var d2=s.cols[i]-colClues[i];
+if(d2>0)errs.push('第'+(i+1)+'列（直行）超過 '+d2+' 格');
+else if(d2<0)errs.push('第'+(i+1)+'列（直行）還差 '+(-d2)+' 格')}
+if(!errs.length){setMsg('全部行列數字都符合，完成了！');if(!dismissed){$('overlay').className='show';soundComplete()}}
+else setMsg('檢查結果：'+errs.join('；')+'。')};
+function startTimer(){if(solveTimer)clearInterval(solveTimer);
+solveTimer=setInterval(function(){if(solveIdx>=solveOrder.length){stopSolve();return}
+var ti=solveOrder[solveIdx++];setFill(ti,solution[ti]);soundFill(solution[ti]);
+if(solveIdx>=solveOrder.length){stopSolve();setMsg('自動求解完成。');afterChange()}
+else render()},SPEEDS[speed])}
+function stopSolve(){solving=false;if(solveTimer)clearInterval(solveTimer);solveTimer=null;
+$('btnSolve').textContent='自動求解'}
+$('btnSolve').onclick=function(){if(solving){stopSolve();setMsg('已停止求解，可以自己接著填。');return}
+solveOrder=therms.map(function(t,i){return i}).sort(function(a,b){
+return therms[a][0].r-therms[b][0].r||therms[a][0].c-therms[b][0].c});
+solveIdx=0;solving=true;$('btnSolve').textContent='停止求解';
+setMsg('自動求解中…');startTimer()};
+$('btnSound').onclick=function(){soundOn=!soundOn;
+$('btnSound').textContent=soundOn?'音效：開':'音效：關';if(soundOn)soundFill(2)};
+$('btnDownload').onclick=function(){
+var blob=new Blob(['<!DOCTYPE html>\n'+document.documentElement.outerHTML],{type:'text/html;charset=utf-8'});
+var a=document.createElement('a');a.href=URL.createObjectURL(blob);
+a.download='thermometers.html';a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},2000)};
+$('btnStay').onclick=function(){dismissed=true;$('overlay').className=''};
+$('btnNext').onclick=newPuzzle;
+newPuzzle();
+</script>
+</body>
+</html>
