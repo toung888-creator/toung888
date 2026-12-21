@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>路標 Signpost</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"Microsoft JhengHei",system-ui,sans-serif;background:repeating-linear-gradient(93deg,#8a5a33 0 46px,#7d512c 46px 48px,#96653a 48px 96px),linear-gradient(160deg,#9c6b3f,#7a4e28);background-blend-mode:multiply;color:#2e1d0e;min-height:100vh}
+.wrap{max-width:640px;margin:0 auto;padding:20px 14px 36px;text-align:center}
+h1{margin:6px 0 4px;font-size:34px;letter-spacing:2px;color:#fff3d6;text-shadow:0 2px 0 #5d3a1a,0 4px 10px rgba(0,0,0,.45)}
+.sub{margin:0 auto 14px;max-width:560px;line-height:1.6;font-size:15px;color:#ffedcb;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}
+button,select{font:inherit;font-size:15px;padding:8px 14px;border-radius:10px;border:2px solid #5d3a1a;background:repeating-linear-gradient(90deg,#e8c48f 0 18px,#dfb87e 18px 20px,#eecfa0 20px 38px);color:#3b2410;cursor:pointer;box-shadow:0 3px 0 #5d3a1a,inset 0 1px 0 #fff3d6;font-weight:bold}
+button:active{transform:translateY(1px);box-shadow:none}
+#progress{font-weight:bold;margin:6px 0 10px;color:#fff3d6;text-shadow:0 1px 3px rgba(0,0,0,.65)}
+#boardWrap{position:relative;width:min(92vw,560px);aspect-ratio:1;margin:0 auto;background:repeating-linear-gradient(88deg,#a9743f 0 54px,#9a6535 54px 57px,#b57f47 57px 112px);padding:12px;border:3px solid #5d3a1a;border-radius:16px;box-shadow:0 14px 32px rgba(0,0,0,.5),inset 0 2px 0 #e8bd85,inset 0 -4px 8px rgba(60,35,10,.55)}
+#board{position:relative;width:100%;height:100%;display:grid;gap:4px}
+.cell{position:relative;background:repeating-linear-gradient(92deg,#f0d3a0 0 22px,#e7c48c 22px 24px,#f5dcb2 24px 46px);border:2px solid #7a5128;box-shadow:inset 0 2px 0 rgba(255,246,220,.9),inset 0 -3px 5px rgba(122,81,40,.45),0 2px 3px rgba(60,35,10,.35);border-radius:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none;overflow:hidden}
+.cell.clue{background:repeating-linear-gradient(92deg,#f7c873 0 22px,#eeb85e 22px 24px,#fad38a 24px 46px)}.cell.start{background:repeating-linear-gradient(92deg,#b9d98f 0 22px,#a8cb7c 22px 24px,#c6e2a2 24px 46px)}.cell.end{background:repeating-linear-gradient(92deg,#eba08c 0 22px,#e08d76 22px 24px,#f2b09c 24px 46px)}
+.cell.linked{background:repeating-linear-gradient(92deg,#8fd18b 0 22px,#79c276 22px 24px,#a3dd9f 24px 46px);border-color:#3f7d3a;color:#123d10}.cell.sel{background:repeating-linear-gradient(92deg,#ffb340 0 22px,#f59e1b 22px 24px,#ffc266 24px 46px);border-color:#b96a00;color:#4a2a00;outline:4px solid #e07b00;outline-offset:-4px}
+.cell.err{background:#f6a6a6!important}
+.arrow{font-size:clamp(20px,6vw,36px);line-height:1;pointer-events:none;z-index:2;font-weight:900;-webkit-text-stroke:3px currentColor;text-shadow:1.5px 0 0 currentColor,-1.5px 0 0 currentColor,0 1.5px 0 currentColor,0 -1.5px 0 currentColor}
+.num{position:absolute;top:2px;left:6px;font-weight:bold;font-size:clamp(13px,3.4vw,20px);z-index:2;pointer-events:none}
+#lines{position:absolute;inset:10px;width:calc(100% - 20px);height:calc(100% - 20px);pointer-events:none;z-index:1}
+#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:center;justify-content:center;z-index:10}
+.card{background:repeating-linear-gradient(92deg,#f0d3a0 0 26px,#e7c48c 26px 28px,#f5dcb2 28px 54px);border:3px solid #5d3a1a;border-radius:18px;padding:28px 30px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.card h2{margin:0 0 8px;font-size:28px}
+</style></head><body>
+<div class="wrap">
+<h1>路標 Signpost</h1>
+<p class="sub">將所有格子連成序列，每格箭頭指向它的下一格（距離不限，含斜角 ↖↗↙↘）。點下一格就自動連線，連完自動移到該格，繼續點再下一格即可（也可拖曳連線）。</p>
+<div class="bar">
+<select id="diff"><option value="5">簡單 5×5</option><option value="6" selected>普通 6×6</option><option value="7">困難 7×7</option></select>
+<button id="newBtn">新題目</button><button id="clearBtn">清除連線</button><button id="undoBtn">復原</button>
+<button id="hintBtn">提示</button><button id="solveBtn">自動求解</button><button id="soundBtn">音效：開</button>
+</div>
+<div id="progress"></div>
+<div id="boardWrap"><div id="board"></div><svg id="lines"></svg></div>
+</div>
+<div id="modal"><div class="card"><h2>🎉 完成了！</h2><p>所有格子都正確連成序列了。</p>
+<div class="bar"><button id="againBtn">再來一題</button><button id="stayBtn">留在棋盤欣賞一下</button></div></div></div>
+<script>
+let n=6,N=36,path=[],posOf=[],arrow=[],clue=[],nextOf=[],prevOf=[],history=[],sel=-1,sound=true,solving=null,drag=null,finished=false;
+const AR=['→','↘','↓','↙','←','↖','↑','↗'],DIRS=[[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]];
+const board=document.getElementById('board'),lines=document.getElementById('lines');
+function snd(f,d=.12){if(!sound)return;try{const c=snd.c||(snd.c=new(window.AudioContext||window.webkitAudioContext)());const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.setValueAtTime(.15,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+d);o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+d)}catch(e){}}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function genPath(){
+ for(let attempt=0;attempt<200;attempt++){
+  const total=n*n,vis=new Array(total).fill(false),p=[Math.random()*total|0];vis[p[0]]=true;
+  let steps=0;
+  function neigh(v){const r=v/n|0,c=v%n,out=[];DIRS.forEach(d=>{let rr=r+d[0],cc=c+d[1];while(rr>=0&&rr<n&&cc>=0&&cc<n){if(!vis[rr*n+cc])out.push(rr*n+cc);rr+=d[0];cc+=d[1]}});return out}
+  function dfs(){
+   if(p.length===total)return true;
+   if(++steps>200000)return false;
+   const cur=p[p.length-1],cr=cur/n|0,cc=cur%n;
+   let cand=neigh(cur);
+   const score=v=>neigh(v).length*0.3-Math.max(Math.abs((v/n|0)-cr),Math.abs(v%n-cc))*1.2-((v/n|0)!==cr&&v%n!==cc?1.5:0)+Math.random()*2;
+   cand=shuffle(cand).sort((a,b)=>score(a)-score(b));
+   for(const v of cand){vis[v]=true;p.push(v);if(dfs())return true;p.pop();vis[v]=false;if(steps>200000)return false}
+   return false;
+  }
+  if(dfs()){let diag=0,far=0;for(let i=0;i<p.length-1;i++){if((p[i]/n|0)!==(p[i+1]/n|0)&&p[i]%n!==p[i+1]%n)diag++;if(Math.max(Math.abs((p[i]/n|0)-(p[i+1]/n|0)),Math.abs(p[i]%n-p[i+1]%n))>1)far++}if(diag>=(total-1)*0.25&&far>=(total-1)*0.4)return p}
+ }
+ // fallback snake
+ const p=[];for(let r=0;r<n;r++){const cols=[...Array(n).keys()];if(r%2)cols.reverse();cols.forEach(c=>p.push(r*n+c))}return p;
+}
+function newGame(){
+ stopSolve();n=+document.getElementById('diff').value;N=n*n;path=genPath();
+ posOf=new Array(N);path.forEach((v,i)=>posOf[v]=i);
+ arrow=new Array(N).fill(-1);
+ for(let i=0;i<N-1;i++){const a=path[i],b=path[i+1];const dr=Math.sign((b/n|0)-(a/n|0)),dc=Math.sign(b%n-a%n);arrow[a]=DIRS.findIndex(d=>d[0]===dr&&d[1]===dc)}
+ clue=new Array(N).fill(0);clue[path[0]]=1;clue[path[N-1]]=N;
+ const rate=n===5?.35:n===6?.3:.25;
+ for(let i=1;i<N-1;i++)if(Math.random()<rate)clue[path[i]]=i+1;
+ nextOf=new Array(N).fill(-1);prevOf=new Array(N).fill(-1);history=[];sel=path[0];finished=false;
+ document.getElementById('modal').style.display='none';render();
+}
+function dirBetween(a,b){const dr=(b/n|0)-(a/n|0),dc=b%n-a%n;if(!dr&&!dc)return -1;if(dr&&dc&&Math.abs(dr)!==Math.abs(dc))return -1;return DIRS.findIndex(d=>d[0]===Math.sign(dr)&&d[1]===Math.sign(dc))}
+function createsCycle(a,b){let cur=b;while(cur!==-1){if(cur===a)return true;cur=nextOf[cur]}return false}
+function tryLink(a,b,record=true){ // a -> b
+ if(a===b||a<0||b<0)return false;
+ if(dirBetween(a,b)!==arrow[a])return false;
+ if(clue[a]&&clue[b]&&clue[b]!==clue[a]+1)return false;
+ if(nextOf[a]===b)return true;
+ if(nextOf[a]!==-1||prevOf[b]!==-1)return false;
+ if(createsCycle(a,b))return false;
+ nextOf[a]=b;prevOf[b]=a;if(record)history.push([a,b]);return true;
+}
+function unlinkCell(v){let changed=false;
+ if(nextOf[v]!==-1){history.push(['u',v,nextOf[v]]);prevOf[nextOf[v]]=-1;nextOf[v]=-1;changed=true}
+ if(prevOf[v]!==-1){history.push(['u',prevOf[v],v]);nextOf[prevOf[v]]=-1;prevOf[v]=-1;changed=true}
+ return changed;
+}
+function flash(v){const el=board.children[v];if(el){el.classList.add('err');setTimeout(()=>el.classList.remove('err'),350)}snd(180,.15)}
+function attempt(from,to,mode){ // mode 'next': from->to ; 'prev': to->from
+ const a=mode==='next'?from:to,b=mode==='next'?to:from;
+ if(tryLink(a,b)){snd(660);sel=(mode==='next'?b:a);render();checkDone();return true}
+ flash(to);sel=from;render();return false;
+}
+function render(){
+ board.style.gridTemplateColumns=`repeat(${n},1fr)`;board.innerHTML='';
+ for(let v=0;v<N;v++){
+  const d=document.createElement('div');d.className='cell';
+  if(clue[v])d.classList.add('clue');if(clue[v]===1)d.classList.add('start');if(clue[v]===N)d.classList.add('end');
+  if(nextOf[v]!==-1||prevOf[v]!==-1)d.classList.add('linked');if(v===sel)d.classList.add('sel');
+  d.innerHTML=(clue[v]?`<span class="num">${clue[v]}</span>`:'')+(arrow[v]>=0?`<span class="arrow">${AR[arrow[v]]}</span>`:'<span class="arrow">★</span>');
+  d.dataset.v=v;board.appendChild(d);
+ }
+ requestAnimationFrame(drawLines);
+ const cnt=nextOf.filter(x=>x!==-1).length;
+ document.getElementById('progress').textContent=`已連線 ${cnt} / ${N-1}`;
+}
+function center(v){const el=board.children[v],wr=document.getElementById('boardWrap').getBoundingClientRect(),r=el.getBoundingClientRect();return[r.left-wr.left-10+r.width/2,r.top-wr.top-10+r.height/2]}
+function drawLines(){
+ const w=lines.clientWidth,h=lines.clientHeight;lines.setAttribute('viewBox',`0 0 ${w} ${h}`);let s='';
+ for(let a=0;a<N;a++)if(nextOf[a]!==-1){const[x1,y1]=center(a),[x2,y2]=center(nextOf[a]);s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1f5fa8" stroke-width="5" stroke-linecap="round" opacity="0.75"/>`}
+ lines.innerHTML=s;
+}
+function checkDone(){
+ if(finished)return;
+ let cur=path[0];const seen=new Set();
+ for(let i=0;i<N;i++){if(cur===-1||seen.has(cur))return;seen.add(cur);if(clue[cur]&&clue[cur]!==i+1)return;cur=nextOf[cur]}
+ if(seen.size!==N)return;
+ finished=true;snd(880,.3);setTimeout(()=>snd(1174,.35),180);
+ document.getElementById('modal').style.display='flex';
+}
+function cellFromEvent(e){const el=document.elementFromPoint(e.clientX,e.clientY);const c=el&&el.closest?el.closest('.cell'):null;return c?+c.dataset.v:-1}
+board.addEventListener('pointerdown',e=>{
+ const c=e.target.closest('.cell');if(!c)return;const v=+c.dataset.v;const r=c.getBoundingClientRect();
+ drag={from:v,mode:(e.clientX-r.left)<r.width/2?'next':'prev',moved:false};
+});
+board.addEventListener('pointermove',e=>{if(drag&&cellFromEvent(e)!==drag.from)drag.moved=true});
+board.addEventListener('pointerup',e=>{
+ if(!drag)return;const to=cellFromEvent(e),d=drag;drag=null;
+ if(to===-1)return;
+ if(d.moved&&to!==d.from){attempt(d.from,to,d.mode);return}
+ // click
+ if(sel===-1){sel=d.from;render()}
+ else if(sel===d.from){ // click selected again: unlink
+   if(unlinkCell(d.from))snd(330);render();
+ }else{attempt(sel,d.from,'next')}
+});
+document.getElementById('newBtn').onclick=()=>{snd(520);newGame()};
+document.getElementById('diff').onchange=newGame;
+document.getElementById('clearBtn').onclick=()=>{stopSolve();nextOf.fill(-1);prevOf.fill(-1);history=[];sel=path[0];finished=false;render()};
+document.getElementById('undoBtn').onclick=()=>{const h=history.pop();if(!h)return;
+ if(h[0]==='u'){nextOf[h[1]]=h[2];prevOf[h[2]]=h[1];sel=h[2]}else{nextOf[h[0]]=-1;prevOf[h[1]]=-1;sel=h[0]}finished=false;render()};
+document.getElementById('hintBtn').onclick=()=>{
+ for(let i=0;i<N-1;i++){const a=path[i],b=path[i+1];
+  if(nextOf[a]!==b){ if(nextOf[a]!==-1){prevOf[nextOf[a]]=-1;nextOf[a]=-1}
+   if(prevOf[b]!==-1){nextOf[prevOf[b]]=-1;prevOf[b]=-1}
+   tryLink(a,b);snd(760);render();checkDone();return}}};
+function stopSolve(){if(solving){clearInterval(solving);solving=null;document.getElementById('solveBtn').textContent='自動求解'}}
+document.getElementById('solveBtn').onclick=function(){
+ if(solving){stopSolve();return}
+ this.textContent='停止';let i=0;
+ // clear wrong links first
+ for(let a=0;a<N;a++)if(nextOf[a]!==-1&&nextOf[a]!==path[posOf[a]+1]){prevOf[nextOf[a]]=-1;nextOf[a]=-1}
+ render();
+ solving=setInterval(()=>{
+  while(i<N-1&&nextOf[path[i]]===path[i+1])i++;
+  if(i>=N-1){stopSolve();checkDone();return}
+  tryLink(path[i],path[i+1],false);snd(600+i*8,.08);i++;render();
+  if(i>=N-1){stopSolve();checkDone()}
+ },500);
+};
+document.getElementById('soundBtn').onclick=function(){sound=!sound;this.textContent='音效：'+(sound?'開':'關');if(sound)snd(660)};
+document.getElementById('againBtn').onclick=newGame;
+document.getElementById('stayBtn').onclick=()=>{document.getElementById('modal').style.display='none'};
+window.addEventListener('resize',drawLines);
+newGame();
+</script></body></html>
