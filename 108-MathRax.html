@@ -1,0 +1,171 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>數學叉 Mathrax</title>
+<style>
+body{font-family:"Microsoft JhengHei",sans-serif;background:#f3e9d2;margin:0;text-align:center;color:#333}
+h1{margin:16px 0 4px}.rule{max-width:640px;margin:6px auto;line-height:1.6;padding:0 12px}
+button,select{font-size:17px;padding:7px 14px;margin:4px;border-radius:8px;border:2px solid #8b6f47;background:#fff8e7;cursor:pointer}
+button:hover{background:#ffe9b8}
+#wrap{position:relative;display:inline-block;margin:22px auto;background:#fffdf5;padding:18px;border:3px solid #8b6f47;border-radius:12px;box-shadow:0 6px 18px #0003}
+#board{display:grid;gap:0}
+.cell{width:62px;height:62px;border:1.5px solid #777;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:bold;background:white;cursor:pointer;box-sizing:border-box;user-select:none}
+.cell.sel{background:#bfe3ff;outline:3px solid #1976d2;outline-offset:-3px}
+.cell.given{color:#1565c0;background:#eef5ff;cursor:default}
+.cell.err{color:#d32f2f;background:#ffebee}
+.clue{position:absolute;transform:translate(-50%,-50%);background:#fff;border:2px solid #333;border-radius:50%;min-width:34px;height:34px;padding:0 3px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:bold;z-index:3;box-sizing:border-box;pointer-events:none;white-space:nowrap}
+.clue.bad{background:#ffcdd2;border-color:#d32f2f;color:#d32f2f}
+.clue.ok{background:#c8e6c9;border-color:#2e7d32}
+#pad{margin:6px}.padbtn{width:52px;height:52px;font-size:24px}
+#msg{font-size:20px;font-weight:bold;min-height:28px;color:#2e7d32}
+#win{display:none;position:fixed;inset:0;background:#0008;z-index:10;align-items:center;justify-content:center}
+#winbox{background:white;padding:34px 44px;border-radius:16px;font-size:26px;font-weight:bold}
+@media(max-width:560px){.cell{width:50px;height:50px;font-size:24px}.clue{min-width:30px;height:30px;font-size:13px}}
+</style></head><body>
+<h1>數學叉 Mathrax</h1>
+<div class="rule">在網格中填入數字（從 1 到網格大小），使每行和每列各數字恰好出現一次。網格交叉點上的提示給出四個相鄰格子的數學運算和結果：× 或 + 適用於所有四個格子；= 表示對角格子相等；≠ 表示對角格子不同。點選格子並輸入數字。</div>
+<div>
+<label>大小 <select id="size"><option>4</option><option selected>5</option><option>6</option></select></label>
+<label>難度 <select id="diff"><option value="0">簡單</option><option value="1" selected>普通</option><option value="2">困難</option></select></label>
+<button onclick="newGame()">新題目</button><button onclick="check(true)">檢查</button><button onclick="clearUser()">清除</button>
+<button onclick="autoSolve()">自動求解</button>
+<label>速度 <select id="speed"><option value="800">慢</option><option value="400" selected>中</option><option value="120">快</option></select></label>
+<button id="soundBtn" onclick="toggleSound()">音效：開</button>
+</div>
+<div id="msg"></div>
+<div id="wrap"><div id="board"></div><div id="clues"></div></div>
+<div id="pad"></div>
+<div id="win"><div id="winbox">🎉 恭喜完成！<br><br>
+<button onclick="stay()">留在棋盤欣賞一下</button>
+<button onclick="document.getElementById('win').style.display='none';newGame()">下一題</button></div></div>
+<script>
+let N=5,sol=[],grid=[],given=[],clues=[],sel=null,sound=true,won=false,timer=null,dismissed=false;
+function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function beep(f){if(!sound)return;try{let c=new(window.AudioContext||webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.12)}catch(e){}}
+function toggleSound(){sound=!sound;document.getElementById('soundBtn').textContent='音效：'+(sound?'開':'關')}
+function genSolution(){
+ // randomized Latin square via backtracking
+ sol=Array.from({length:N},()=>Array(N).fill(0));
+ function bt(pos){if(pos===N*N)return true;let r=Math.floor(pos/N),c=pos%N;
+  for(let v of shuffle([...Array(N)].map((_,i)=>i+1))){
+   if(sol[r].includes(v))continue;let ok=true;for(let i=0;i<N;i++)if(sol[i][c]===v)ok=false;
+   if(!ok)continue;sol[r][c]=v;if(bt(pos+1))return true;sol[r][c]=0}return false}
+ bt(0);
+}
+function makeClues(){
+ let all=[];
+ for(let r=0;r<N-1;r++)for(let c=0;c<N-1;c++){
+  let a=sol[r][c],b=sol[r][c+1],d=sol[r+1][c],e=sol[r+1][c+1];
+  let opts=[];
+  opts.push({r,c,type:'+',val:a+b+d+e,text:(a+b+d+e)+'+'});
+  if(a*b*d*e<=999)opts.push({r,c,type:'×',val:a*b*d*e,text:(a*b*d*e)+'×'});
+  if(a===e&&b===d)opts.push({r,c,type:'=',text:'='});
+  if(a!==e&&b!==d)opts.push({r,c,type:'≠',text:'≠'});
+  // prefer informative +/× sometimes, = when available
+  let pick;
+  if(opts.some(o=>o.type==='=')&&Math.random()<0.8)pick=opts.find(o=>o.type==='=');
+  else pick=opts[Math.floor(Math.random()*Math.min(opts.length,3))];
+  all.push(pick);
+ }
+ shuffle(all);
+ let diff=+document.getElementById('diff').value;
+ let keep=Math.round(all.length*[0.85,0.65,0.45][diff]);
+ clues=all.slice(0,Math.max(3,keep));
+}
+function newGame(){
+ clearInterval(timer);won=false;dismissed=false;sel=null;
+ N=+document.getElementById('size').value;
+ genSolution();makeClues();
+ let diff=+document.getElementById('diff').value;
+ let givenCount=Math.round(N*N*[0.32,0.22,0.12][diff]);
+ let cells=shuffle([...Array(N*N)].map((_,i)=>i)).slice(0,givenCount);
+ given=Array.from({length:N},()=>Array(N).fill(false));
+ grid=Array.from({length:N},()=>Array(N).fill(0));
+ cells.forEach(i=>{let r=Math.floor(i/N),c=i%N;given[r][c]=true;grid[r][c]=sol[r][c]});
+ document.getElementById('msg').textContent='';
+ renderPad();render();
+}
+function renderPad(){
+ let p=document.getElementById('pad');p.innerHTML='';
+ for(let v=1;v<=N;v++){let b=document.createElement('button');b.className='padbtn';b.textContent=v;b.onclick=()=>input(v);p.appendChild(b)}
+ let b=document.createElement('button');b.className='padbtn';b.textContent='⌫';b.onclick=()=>input(0);p.appendChild(b);
+}
+function clueState(cl){
+ let a=grid[cl.r][cl.c],b=grid[cl.r][cl.c+1],d=grid[cl.r+1][cl.c],e=grid[cl.r+1][cl.c+1];
+ if(cl.type==='+'){if(a&&b&&d&&e)return a+b+d+e===cl.val?'ok':'bad';return (a+b+d+e)>cl.val?'bad':''}
+ if(cl.type==='×'){if(a&&b&&d&&e)return a*b*d*e===cl.val?'ok':'bad';let p=1;[a,b,d,e].forEach(x=>{if(x)p*=x});return p>cl.val||cl.val%p!==0?'bad':''}
+ if(cl.type==='='){if((a&&e&&a!==e)||(b&&d&&b!==d))return'bad';if(a&&b&&d&&e)return'ok';return''}
+ if(cl.type==='≠'){if((a&&e&&a===e)||(b&&d&&b===d))return'bad';if(a&&b&&d&&e)return'ok';return''}
+ return'';
+}
+function errors(){
+ let err=new Set();
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++){let v=grid[r][c];if(!v)continue;
+  for(let k=0;k<N;k++){if(k!==c&&grid[r][k]===v)err.add(r+','+c);if(k!==r&&grid[k][c]===v)err.add(r+','+c)}}
+ return err;
+}
+function render(){
+ let board=document.getElementById('board');
+ board.style.gridTemplateColumns=`repeat(${N},62px)`;
+ if(window.innerWidth<=560)board.style.gridTemplateColumns=`repeat(${N},50px)`;
+ board.innerHTML='';let err=errors();
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+  let d=document.createElement('div');d.className='cell'+(given[r][c]?' given':'')+(sel&&sel[0]===r&&sel[1]===c?' sel':'')+(err.has(r+','+c)?' err':'');
+  d.textContent=grid[r][c]||'';d.onclick=()=>{if(!given[r][c]){sel=[r,c];beep(600);render()}};
+  board.appendChild(d);
+ }
+ let cw=document.getElementById('clues');cw.innerHTML='';
+ requestAnimationFrame(()=>{
+  let cell=board.children[0].offsetWidth,wrap=document.getElementById('wrap');
+  clues.forEach(cl=>{
+   let d=document.createElement('div');d.className='clue '+clueState(cl);d.textContent=cl.text;
+   d.style.left=(18+(cl.c+1)*cell)+'px';d.style.top=(18+(cl.r+1)*cell)+'px';
+   cw.appendChild(d);
+  });
+ });
+}
+function input(v){
+ if(!sel||won)return;let[r,c]=sel;if(given[r][c])return;
+ grid[r][c]=(grid[r][c]===v?0:v);beep(v?700:400);render();check(false);
+}
+document.addEventListener('keydown',e=>{
+ if(!sel)return;let[r,c]=sel;
+ if(e.key>='1'&&e.key<='9'&&+e.key<=N)input(+e.key);
+ else if(e.key==='Backspace'||e.key==='Delete'||e.key==='0')input(0);
+ else if(e.key.startsWith('Arrow')){e.preventDefault();
+  if(e.key==='ArrowUp')r=Math.max(0,r-1);if(e.key==='ArrowDown')r=Math.min(N-1,r+1);
+  if(e.key==='ArrowLeft')c=Math.max(0,c-1);if(e.key==='ArrowRight')c=Math.min(N-1,c+1);
+  sel=[r,c];render();}
+});
+function isComplete(){
+ if(grid.flat().some(v=>!v))return false;
+ if(errors().size)return false;
+ return clues.every(cl=>clueState(cl)==='ok');
+}
+function check(manual){
+ if(isComplete()){
+   if(!won){won=true;beep(880);setTimeout(()=>beep(1174),150);
+    document.getElementById('msg').textContent='🎉 恭喜完成！';
+    if(!dismissed)document.getElementById('win').style.display='flex';}
+   return true;
+ }
+ if(manual){let bad=clues.some(cl=>clueState(cl)==='bad')||errors().size>0;
+  document.getElementById('msg').style.color=bad?'#d32f2f':'#555';
+  document.getElementById('msg').textContent=bad?'有錯誤，請檢查紅色提示':'目前沒有錯誤，繼續加油！';beep(bad?220:660);}
+ return false;
+}
+function stay(){dismissed=true;document.getElementById('win').style.display='none'}
+function clearUser(){clearInterval(timer);won=false;dismissed=false;
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(!given[r][c])grid[r][c]=0;
+ document.getElementById('msg').textContent='';render()}
+function autoSolve(){
+ clearInterval(timer);dismissed=false;
+ let steps=[];
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(!given[r][c]&&grid[r][c]!==sol[r][c])steps.push([r,c]);
+ shuffle(steps);let i=0;
+ timer=setInterval(()=>{
+  if(i>=steps.length){clearInterval(timer);render();check(false);return}
+  let[r,c]=steps[i++];grid[r][c]=sol[r][c];sel=[r,c];beep(500+i*20);render();
+ },+document.getElementById('speed').value);
+}
+window.onresize=render;
+newGame();
+</script></body></html>
