@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>風向迴路 Nagareru</title>
+<style>
+body{font-family:"Microsoft JhengHei",system-ui,sans-serif;background:#eef3f7;margin:0;text-align:center;color:#17324a}
+h1{margin:14px 0 4px}.sub{color:#567;margin-bottom:10px}
+.bar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px}
+button,select{font-size:16px;padding:8px 14px;border-radius:10px;border:1px solid #9db8cc;background:#fff;cursor:pointer}
+button:hover{background:#dcecf7}
+#board{width:min(92vw,560px);height:min(92vw,560px);background:#fff;border:3px solid #17324a;border-radius:8px;touch-action:none;user-select:none}
+#msg{min-height:28px;font-size:18px;font-weight:700;margin:8px}
+.rules{max-width:640px;margin:8px auto;text-align:left;background:#fff;padding:12px 18px;border-radius:12px;line-height:1.6}
+#win{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:center;justify-content:center}
+.card{background:#fff;padding:28px;border-radius:18px}
+</style></head><body>
+<h1>風向迴路 Nagareru</h1><div class="sub">在格心之間拖曳連線・點一下邊畫線/清除・長按邊標叉/清除</div>
+<div class="bar">
+<select id="size"><option value="6">6×6 簡單</option><option value="8" selected>8×8 中等</option><option value="10">10×10 困難</option></select>
+<button onclick="newGame()">新題目</button><button onclick="clearAll()">清除</button><button onclick="undo()">復原</button>
+<button onclick="check(true)">檢查</button><button onclick="hint()">提示</button><button onclick="autoSolve()">自動求解</button>
+<label><input type="checkbox" id="showWind" checked onchange="draw()"> 顯示風帶</label>
+<label><input type="checkbox" id="sound" checked> 音效</label>
+<span id="timer">00:00</span>
+</div>
+<svg id="board"></svg><div id="msg"></div>
+<details class="rules"><summary>遊戲規則</summary>
+畫一條有方向、不分叉、不交叉、不重複經過格子的閉合迴路。每個白底箭頭都必須沿箭頭方向直行通過。黑格是牆；黑底箭頭向前吹風，直到下一堵牆或盤邊。不可逆風行走；從側面進入風帶時，須順風走至少一格。其餘白格可以不經過。
+</details>
+<div id="win"><div class="card"><h2>🎉 恭喜完成！</h2><p>風向迴路正確完成。</p>
+<button onclick="document.getElementById('win').style.display='none'">留在棋盤欣賞一下</button>
+<button onclick="document.getElementById('win').style.display='none';newGame()">下一題</button></div></div>
+<script>
+const DIRS=[[-1,0],[0,1],[1,0],[0,-1]], AR=['↑','→','↓','←'];
+let N=8,cells=[],edges=new Set(),crosses=new Set(),solution=new Set(),history=[],start=Date.now(),won=false,solving=false;
+const svg=document.getElementById('board');
+setInterval(()=>{let s=Math.floor((Date.now()-start)/1000);timer.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},500);
+const key=(a,b)=>a<b?a+'-'+b:b+'-'+a, id=(r,c)=>r*N+c, rc=i=>[Math.floor(i/N),i%N];
+function beep(f=600){if(!sound.checked)return;try{let a=new(window.AudioContext||webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.value=.06;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.08)}catch(e){}}
+function neighbors(i){let[r,c]=rc(i),o=[];DIRS.forEach((d,k)=>{let nr=r+d[0],nc=c+d[1];if(nr>=0&&nc>=0&&nr<N&&nc<N)o.push([id(nr,nc),k])});return o}
+function genLoop(){
+ for(let trial=0;trial<500;trial++){
+  let target=Math.floor(N*N*(0.45+Math.random()*0.25)); if(target%2)target++;
+  let startCell=Math.floor(Math.random()*N*N), path=[startCell], inP=new Set([startCell]);
+  let ok=false;
+  function dfs(){
+    if(ok)return true;
+    if(path.length===target){
+      if(neighbors(path[path.length-1]).some(([j])=>j===startCell)){ok=true;return true} return false;
+    }
+    // prune parity / connectivity rough
+    let cand=neighbors(path[path.length-1]).map(x=>x[0]).filter(j=>!inP.has(j));
+    cand.sort(()=>Math.random()-.5);
+    // prefer cells with fewer exits for winding shape
+    cand.sort((a,b)=>neighbors(a).filter(([j])=>!inP.has(j)).length-neighbors(b).filter(([j])=>!inP.has(j)).length);
+    for(let j of cand){path.push(j);inP.add(j);if(dfs())return true;path.pop();inP.delete(j);if(Math.random()<0.001)return false}
+    return false;
+  }
+  // iterative deepening may be heavy for 10; use recursion with node limit via trial
+  try{ if(dfs()) return path; }catch(e){}
+ }
+ // fallback rectangle-ish loop
+ let p=[];for(let c=1;c<N-1;c++)p.push(id(1,c));for(let r=2;r<N-1;r++)p.push(id(r,N-2));for(let c=N-3;c>=1;c--)p.push(id(N-2,c));for(let r=N-3;r>=2;r--)p.push(id(r,1));return p;
+}
+function windMap(){
+ let w=Array.from({length:N*N},()=>[]);
+ cells.forEach((cell,i)=>{if(cell.type==='blackArrow'){let[r,c]=rc(i),d=DIRS[cell.dir];r+=d[0];c+=d[1];
+  while(r>=0&&c>=0&&r<N&&c<N){let j=id(r,c);if(cells[j].type==='wall'||cells[j].type==='blackArrow')break;w[j].push(cell.dir);r+=d[0];c+=d[1]}}});
+ return w;
+}
+function loopDirMap(path){ // map cell -> [inDir,outDir] direction of travel
+ let m={};path.forEach((cell,idx)=>{let prev=path[(idx-1+path.length)%path.length],next=path[(idx+1)%path.length];
+  let dirTo=(a,b)=>{let[ar,ac]=rc(a),[br,bc]=rc(b);return DIRS.findIndex(d=>ar+d[0]===br&&ac+d[1]===bc)};
+  m[cell]=[dirTo(prev,cell),dirTo(cell,next)]});return m;
+}
+function compatible(path){
+ let w=windMap(),m=loopDirMap(path);
+ for(let cell of path){let[inD,outD]=m[cell];
+  for(let wd of w[cell]){
+   if(outD===(wd+2)%4||inD===(wd+2)%4)return false; //逆風 (entering against wind means travel dir opposite)
+   if(inD%2!==wd%2 && outD!==wd)return false; //側入須順風
+  }}
+ return true;
+}
+function newGame(){
+ N=+document.getElementById('size').value;edges.clear();crosses.clear();history=[];won=false;start=Date.now();msg.textContent='';
+ let path=genLoop(), inLoop=new Set(path), m=loopDirMap(path);
+ solution=new Set(path.map((c,i)=>key(c,path[(i+1)%path.length])));
+ cells=Array.from({length:N*N},()=>({type:'empty'}));
+ // walls off loop
+ let off=[...Array(N*N).keys()].filter(i=>!inLoop.has(i)).sort(()=>Math.random()-.5);
+ let wallCount=Math.floor(N*N*0.16);
+ off.slice(0,wallCount).forEach(i=>cells[i]={type:'wall'});
+ // white arrows on straight loop cells
+ let straight=path.filter(c=>m[c][0]===m[c][1]).sort(()=>Math.random()-.5);
+ let wa=Math.max(3,Math.floor(straight.length*0.45));
+ straight.slice(0,wa).forEach(c=>cells[c]={type:'whiteArrow',dir:m[c][1]});
+ // black arrows: try convert walls if wind compatible
+ let walls=off.slice(0,wallCount).sort(()=>Math.random()-.5), placed=0, want=Math.max(2,Math.floor(N*0.7));
+ for(let i of walls){if(placed>=want)break;let dirs=[0,1,2,3].sort(()=>Math.random()-.5);
+  for(let d of dirs){let old=cells[i];cells[i]={type:'blackArrow',dir:d};if(compatible(path)){placed++;break}cells[i]=old}}
+ draw();
+}
+function snapshot(){history.push([[...edges],[...crosses]]);if(history.length>200)history.shift()}
+function undo(){let h=history.pop();if(!h)return;edges=new Set(h[0]);crosses=new Set(h[1]);won=false;draw()}
+function clearAll(){snapshot();edges.clear();crosses.clear();won=false;draw()}
+function toggleEdge(k,force){
+ if(force===true){if(!edges.has(k)){edges.add(k);crosses.delete(k);beep(700)}}
+ else if(force===false){edges.delete(k)}
+ else{if(edges.has(k))edges.delete(k);else{edges.add(k);crosses.delete(k);beep(700)}}
+ draw();check(false);
+}
+function draw(){
+ const S=560,cell=S/N;svg.setAttribute('viewBox',`0 0 ${S} ${S}`);let h='',w=windMap();
+ for(let i=0;i<N*N;i++){let[r,c]=rc(i),x=c*cell,y=r*cell,cl=cells[i];
+  let fill=cl.type==='wall'||cl.type==='blackArrow'?'#222':(showWind.checked&&w[i].length?'#d7ecff':'#fff');
+  h+=`<rect data-cell="${i}" x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${fill}" stroke="#8aa" stroke-width="1"/>`;
+  if(showWind.checked&&cl.type==='empty'&&w[i].length)h+=`<text x="${x+cell/2}" y="${y+cell/2+6}" text-anchor="middle" font-size="${cell*.32}" fill="#5b9bd5" opacity=".65" pointer-events="none">${AR[w[i][0]]}</text>`;
+  if(cl.type==='whiteArrow'||cl.type==='blackArrow')h+=`<text x="${x+cell/2}" y="${y+cell/2+cell*.18}" text-anchor="middle" font-size="${cell*.55}" font-weight="bold" fill="${cl.type==='blackArrow'?'#fff':'#111'}" pointer-events="none">${AR[cl.dir]}</text>`;
+ }
+ // crosses
+ crosses.forEach(k=>{let[a,b]=k.split('-').map(Number),[ar,ac]=rc(a),[br,bc]=rc(b),x=(ac+bc+1)/2*cell,y=(ar+br+1)/2*cell,s=cell*.16;
+  h+=`<path d="M${x-s} ${y-s}L${x+s} ${y+s}M${x+s} ${y-s}L${x-s} ${y+s}" stroke="#d33" stroke-width="3" pointer-events="none"/>`});
+ // edges
+ edges.forEach(k=>{let[a,b]=k.split('-').map(Number),[ar,ac]=rc(a),[br,bc]=rc(b);
+  h+=`<line x1="${(ac+.5)*cell}" y1="${(ar+.5)*cell}" x2="${(bc+.5)*cell}" y2="${(br+.5)*cell}" stroke="#1565c0" stroke-width="${cell*.18}" stroke-linecap="round" pointer-events="none"/>`});
+ // nodes
+ let deg={};edges.forEach(k=>k.split('-').forEach(x=>deg[x]=(deg[x]||0)+1));
+ Object.keys(deg).forEach(i=>{let[r,c]=rc(+i);h+=`<circle cx="${(c+.5)*cell}" cy="${(r+.5)*cell}" r="${cell*.11}" fill="${deg[i]>2?'#d33':'#1565c0'}" pointer-events="none"/>`});
+ // edge hit areas
+ for(let i=0;i<N*N;i++)neighbors(i).forEach(([j])=>{if(i<j&&cells[i].type!=='wall'&&cells[i].type!=='blackArrow'&&cells[j].type!=='wall'&&cells[j].type!=='blackArrow'){
+  let[ar,ac]=rc(i),[br,bc]=rc(j),x=(ac+bc+1)/2*cell,y=(ar+br+1)/2*cell;
+  h+=`<circle class="edgehit" data-edge="${key(i,j)}" cx="${x}" cy="${y}" r="${cell*.30}" fill="transparent"/>`}});
+ svg.innerHTML=h;bind();
+}
+let dragCell=null,dragMode=null,pressTimer=null,longPressed=false,downEdge=null,downPos=null;
+function cellFromEvent(e){let r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*N,y=(e.clientY-r.top)/r.height*N;
+ if(x<0||y<0||x>=N||y>=N)return null;return id(Math.floor(y),Math.floor(x))}
+function bind(){
+ svg.querySelectorAll('.edgehit').forEach(el=>{
+  el.addEventListener('pointerdown',e=>{e.stopPropagation();downEdge=el.dataset.edge;longPressed=false;downPos=[e.clientX,e.clientY];
+   pressTimer=setTimeout(()=>{longPressed=true;snapshot();let k=downEdge;if(crosses.has(k))crosses.delete(k);else{crosses.add(k);edges.delete(k)}beep(300);draw()},450)});
+  el.addEventListener('pointerup',e=>{clearTimeout(pressTimer);if(!longPressed&&downEdge===el.dataset.edge){snapshot();toggleEdge(downEdge)}downEdge=null});
+ });
+}
+svg.addEventListener('pointerdown',e=>{
+ let c=cellFromEvent(e);if(c===null||cells[c].type==='wall'||cells[c].type==='blackArrow')return;
+ // if near edge center, edgehit handles it; drag starts from cell center area
+ dragCell=c;dragMode=null;snapshot();
+});
+svg.addEventListener('pointermove',e=>{
+ if(dragCell===null)return;let c=cellFromEvent(e);if(c===null||c===dragCell)return;
+ if(cells[c].type==='wall'||cells[c].type==='blackArrow')return;
+ let[ar,ac]=rc(dragCell),[br,bc]=rc(c);
+ if(Math.abs(ar-br)+Math.abs(ac-bc)!==1)return;
+ let k=key(dragCell,c);
+ if(dragMode===null)dragMode=edges.has(k)?false:true;
+ toggleEdge(k,dragMode);dragCell=c;
+});
+window.addEventListener('pointerup',()=>{dragCell=null;dragMode=null;clearTimeout(pressTimer)});
+function validate(){
+ let deg={},adj={};edges.forEach(k=>{let[a,b]=k.split('-').map(Number);deg[a]=(deg[a]||0)+1;deg[b]=(deg[b]||0)+1;(adj[a]=adj[a]||[]).push(b);(adj[b]=adj[b]||[]).push(a)});
+ let nodes=Object.keys(deg).map(Number);
+ if(!nodes.length)return[false,'尚未畫線'];
+ if(nodes.some(i=>deg[i]!==2))return[false,'迴路未閉合或有分叉'];
+ // single cycle
+ let seen=new Set(),stack=[nodes[0]];while(stack.length){let x=stack.pop();if(seen.has(x))continue;seen.add(x);(adj[x]||[]).forEach(y=>stack.push(y))}
+ if(seen.size!==nodes.length)return[false,'必須只有一條迴路'];
+ // order cycle, try both directions
+ let order=[nodes[0]],prev=-1,cur=nodes[0];
+ for(let s=0;s<nodes.length;s++){let nxt=adj[cur].find(x=>x!==prev);if(nxt===undefined)break;prev=cur;cur=nxt;if(cur!==nodes[0])order.push(cur)}
+ for(let path of [order,[...order].reverse()]){
+   let m=loopDirMap(path),w=windMap(),ok=true;
+   for(let i=0;i<N*N;i++)if(cells[i].type==='whiteArrow'){if(!m[i]||m[i][0]!==cells[i].dir||m[i][1]!==cells[i].dir)ok=false}
+   if(!ok)continue;
+   if(compatible(path))return[true,'正確！'];
+ }
+ return[false,'箭頭或風向規則不符合'];
+}
+function check(manual){let[ok,text]=validate();if(ok&&!won){won=true;beep(880);document.getElementById('win').style.display='flex';msg.textContent='🎉 完成！'}
+ else if(manual)msg.textContent=ok?'🎉 完成！':'還不正確：'+text; else if(!ok)msg.textContent='';}
+function hint(){let cand=[...solution].find(k=>!edges.has(k));if(cand){snapshot();toggleEdge(cand,true);msg.textContent='提示：已補上一條正確的邊'}else msg.textContent='所有正確的邊都已畫上，檢查多餘的線'}
+async function autoSolve(){if(solving)return;solving=true;snapshot();edges.clear();crosses.clear();draw();
+ for(let k of solution){edges.add(k);draw();beep(500);await new Promise(r=>setTimeout(r,120))}
+ solving=false;check(false)}
+newGame();
+</script></body></html>
