@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>網路 Net</title>
+<style>
+body{font-family:"Microsoft JhengHei",sans-serif;background:#f4efe4;margin:0;text-align:center;color:#222}
+h1{margin:18px 0 6px}.rule{max-width:680px;margin:0 auto 12px;line-height:1.6;padding:0 12px}
+#board{display:grid;gap:2px;justify-content:center;margin:14px auto}
+.cell{background:#fff;border:2px solid #999;border-radius:8px;cursor:pointer;box-sizing:border-box;user-select:none;-webkit-user-select:none}
+.cell.center{border-color:#d97706;background:#fff7ed}
+.cell svg{width:100%;height:100%;display:block;pointer-events:none}
+button{font-size:17px;padding:9px 18px;margin:4px;border-radius:8px;border:1px solid #888;background:#fff;cursor:pointer}
+button.active{background:#f59e0b;color:#fff;border-color:#d97706;font-weight:bold}
+#msg{font-size:20px;font-weight:bold;min-height:28px;color:#15803d}
+</style></head><body>
+<h1>網路 Net</h1>
+<div class="rule">旋轉格子，使全部連成一個無迴圈的單一網路。左鍵點選：逆時針旋轉；右鍵點選：順時針旋轉。連到中央格子的格子會點亮，目標點亮所有格子。</div>
+<div><button class="sizeBtn" data-n="5">5×5</button><button class="sizeBtn active" data-n="7">7×7</button><button class="sizeBtn" data-n="9">9×9</button></div>
+<div><button id="newBtn" type="button">新題目</button><button id="resetBtn" type="button">重玩本題</button><button id="solveBtn" type="button">自動解題</button><button id="soundBtn" type="button">音效：開</button></div>
+<div id="msg"></div><div id="board"></div>
+<script>
+var N=7;
+var DIRS=[[-1,0],[0,1],[1,0],[0,-1]];
+var base=[], rot=[], startRot=[], solveTimer=null;
+var board=document.getElementById('board');
+var audioCtx=null, soundOn=true, prevLit=-1, wasComplete=false;
+function tone(freq,dur,type,vol,delay){
+  if(!soundOn) return;
+  try{
+    if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') audioCtx.resume();
+    var t=audioCtx.currentTime+(delay||0);
+    var o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type||'sine'; o.frequency.setValueAtTime(freq,t);
+    g.gain.setValueAtTime(vol||0.12,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+(dur||0.12));
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t+(dur||0.12)+0.02);
+  }catch(e){}
+}
+function sndRotate(cw){tone(cw?520:720,0.08,'triangle',0.10,0);}
+function sndConnect(){tone(880,0.12,'sine',0.10,0);tone(1320,0.14,'sine',0.07,0.06);}
+function sndWin(){var n=[523,659,784,1047];for(var i=0;i<n.length;i++)tone(n[i],0.22,'triangle',0.13,i*0.13);}
+function sndButton(){tone(440,0.07,'triangle',0.08,0);}
+var msg=document.getElementById('msg');
+function idx(r,c){return r*N+c;}
+function center(){var c=Math.floor(N/2);return idx(c,c);}
+function stopSolve(){if(solveTimer!==null){clearInterval(solveTimer);solveTimer=null;}}
+function generate(){
+  stopSolve(); prevLit=-1; wasComplete=false;
+  var i,d;
+  base=[]; for(i=0;i<N*N;i++) base.push(0);
+  var seen=[]; for(i=0;i<N*N;i++) seen.push(false);
+  var c=Math.floor(N/2);
+  var stack=[[c,c]]; seen[idx(c,c)]=true;
+  while(stack.length>0){
+    var cur=stack[stack.length-1], opts=[];
+    for(d=0;d<4;d++){
+      var nr=cur[0]+DIRS[d][0], nc=cur[1]+DIRS[d][1];
+      if(nr>=0 && nr<N && nc>=0 && nc<N && !seen[idx(nr,nc)]) opts.push([d,nr,nc]);
+    }
+    if(opts.length===0){stack.pop();continue;}
+    var o=opts[Math.floor(Math.random()*opts.length)];
+    base[idx(cur[0],cur[1])] |= (1<<o[0]);
+    base[idx(o[1],o[2])] |= (1<<((o[0]+2)%4));
+    seen[idx(o[1],o[2])]=true;
+    stack.push([o[1],o[2]]);
+  }
+  rot=[];
+  for(i=0;i<N*N;i++){var r=1+Math.floor(Math.random()*3); rot.push(r);}
+  startRot=rot.slice();
+  render();
+}
+function conns(i){
+  var out=0;
+  for(var d=0;d<4;d++){ if(base[i] & (1<<d)) out |= (1<<((d+rot[i])%4)); }
+  return out;
+}
+function litSet(){
+  var lit=[],i; for(i=0;i<N*N;i++) lit.push(false);
+  var q=[center()]; lit[q[0]]=true;
+  while(q.length>0){
+    i=q.shift();
+    var r=Math.floor(i/N), col=i%N, cn=conns(i);
+    for(var d=0;d<4;d++){
+      if(!(cn & (1<<d))) continue;
+      var nr=r+DIRS[d][0], nc=col+DIRS[d][1];
+      if(nr<0||nr>=N||nc<0||nc>=N) continue;
+      var j=idx(nr,nc);
+      if(!lit[j] && (conns(j) & (1<<((d+2)%4)))){lit[j]=true;q.push(j);}
+    }
+  }
+  return lit;
+}
+function svgFor(i,isLit){
+  var cn=conns(i), color=isLit?'#f59e0b':'#64748b', s='';
+  var pts=[[30,2],[58,30],[30,58],[2,30]];
+  for(var d=0;d<4;d++){
+    if(cn & (1<<d)) s+='<line x1="30" y1="30" x2="'+pts[d][0]+'" y2="'+pts[d][1]+'" stroke="'+color+'" stroke-width="10" stroke-linecap="round"></line>';
+  }
+  s+='<circle cx="30" cy="30" r="8" fill="'+color+'"></circle>';
+  return '<svg viewBox="0 0 60 60">'+s+'</svg>';
+}
+function render(){
+  var lit=litSet(), count=0, i;
+  for(i=0;i<lit.length;i++) if(lit[i]) count++;
+  board.style.gridTemplateColumns='repeat('+N+', auto)';
+  board.innerHTML='';
+  var sz=(N===9?46:(N===5?64:58));
+  if(window.innerWidth<520) sz=(N===9?36:(N===5?52:44));
+  for(i=0;i<N*N;i++){
+    (function(i){
+      var div=document.createElement('div');
+      div.className='cell'+(i===center()?' center':'');
+      div.style.width=sz+'px'; div.style.height=sz+'px';
+      div.innerHTML=svgFor(i,lit[i]);
+      div.onclick=function(){stopSolve();sndRotate(false);rot[i]=(rot[i]+3)%4;render();};
+      div.oncontextmenu=function(e){e.preventDefault();stopSolve();sndRotate(true);rot[i]=(rot[i]+1)%4;render();return false;};
+      board.appendChild(div);
+    })(i);
+  }
+  msg.textContent=(count===N*N)?'完成！全部點亮了！':('已點亮 '+count+' / '+(N*N));
+  if(prevLit>=0 && count>prevLit && count<N*N) sndConnect();
+  if(count===N*N && !wasComplete && prevLit>=0) sndWin();
+  wasComplete=(count===N*N); prevLit=count;
+}
+document.getElementById('newBtn').onclick=function(){sndButton();generate();};
+document.getElementById('resetBtn').onclick=function(){sndButton();stopSolve();prevLit=-1;wasComplete=false;rot=startRot.slice();render();};
+document.getElementById('solveBtn').onclick=function(){
+  sndButton(); stopSolve();
+  solveTimer=setInterval(function(){
+    for(var i=0;i<N*N;i++){
+      if(conns(i)!==base[i]){tone(660,0.05,'triangle',0.05,0);rot[i]=(rot[i]+3)%4;render();return;}
+    }
+    stopSolve();render();
+  },100);
+};
+var sizeBtns=document.querySelectorAll('.sizeBtn');
+for(var k=0;k<sizeBtns.length;k++){
+  (function(btn){
+    btn.onclick=function(){
+      sndButton(); N=parseInt(btn.getAttribute('data-n'),10);
+      for(var j=0;j<sizeBtns.length;j++) sizeBtns[j].className='sizeBtn'+(sizeBtns[j]===btn?' active':'');
+      generate();
+    };
+  })(sizeBtns[k]);
+}
+document.getElementById('soundBtn').onclick=function(){
+  soundOn=!soundOn;
+  this.textContent=soundOn?'音效：開':'音效：關';
+  if(soundOn) sndButton();
+};
+generate();
+</script></body></html>
