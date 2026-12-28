@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><style>
+@font-face {
+  font-family: "Optimistic";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/OptimisticAI_VF_Optimized.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Optimistic Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/OptimisticMono_W_TextRegular.woff2") format("woff2");
+}
+:where(html) {
+  font-family: "Optimistic", system-ui, sans-serif;
+}
+:where(code, pre, kbd, samp) {
+  font-family: "Optimistic Mono", ui-monospace, monospace;
+}
+</style><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>白路端點 Nurimisaki</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:"Microsoft JhengHei",system-ui,sans-serif;background:#f3efe6;color:#222;text-align:center}
+h1{margin:18px 0 4px;font-size:30px}.sub{color:#666;margin-bottom:12px}
+.bar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px}
+button,select{font-size:16px;padding:8px 14px;border:2px solid #333;border-radius:10px;background:#fff;cursor:pointer}
+button:hover{background:#ffe9a8}button.on{background:#ffd54d}
+#board{display:grid;gap:0;width:min(92vw,560px);aspect-ratio:1;margin:14px auto;border:4px solid #222;background:#fff;touch-action:none;user-select:none}
+.cell{border:1px solid #bbb;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;background:#fff;font-weight:700}
+.cell.black{background:#222}.cell.white::after{content:"";width:18%;height:18%;border-radius:50%;background:#bbb}
+.cell.clue{cursor:default;background:#fff}
+.circle{width:78%;height:78%;border:3px solid #222;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:clamp(14px,4vw,26px);background:#fff}
+.cell.err{box-shadow:inset 0 0 0 4px #e53935}
+#msg{min-height:28px;font-size:18px;font-weight:700;color:#1565c0}
+.rules{max-width:640px;margin:10px auto 30px;text-align:left;line-height:1.7;background:#fff;padding:14px 22px;border-radius:14px}
+#win{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:center;justify-content:center}
+#win .box{background:#fff;padding:30px 40px;border-radius:18px;font-size:24px;font-weight:700}
+</style></head><body tabindex="-1">
+<h1>白路端點 Nurimisaki</h1><div class="sub">塗黑格子，讓白格連成一條路，圓圈正是所有端點</div>
+<div class="bar">
+<select id="size"><option value="5">5×5</option><option value="7" selected="">7×7</option><option value="9">9×9</option><option value="11">11×11</option></select>
+<select id="diff"><option value="0">簡單</option><option value="1" selected="">普通</option><option value="2">困難</option></select>
+<button id="new">新題目</button><button id="clear">清除</button><button id="check">檢查</button>
+<button id="solve">自動解題</button><button id="sound" class="on">音效：開</button><button id="dl">下載 HTML</button>
+</div><div id="msg">完成！</div><div id="board" style="grid-template-columns: repeat(7, 1fr);"><div class="cell clue" data-i="0"><div class="circle">6</div></div><div class="cell black" data-i="1"></div><div class="cell black" data-i="2"></div><div class="cell white" data-i="3"></div><div class="cell white" data-i="4"></div><div class="cell white" data-i="5"></div><div class="cell white" data-i="6"></div><div class="cell white" data-i="7"></div><div class="cell clue" data-i="8"><div class="circle">2</div></div><div class="cell black" data-i="9"></div><div class="cell white" data-i="10"></div><div class="cell black" data-i="11"></div><div class="cell black" data-i="12"></div><div class="cell clue" data-i="13"><div class="circle">2</div></div><div class="cell white" data-i="14"></div><div class="cell black" data-i="15"></div><div class="cell black" data-i="16"></div><div class="cell white" data-i="17"></div><div class="cell clue" data-i="18"><div class="circle">2</div></div><div class="cell black" data-i="19"></div><div class="cell black" data-i="20"></div><div class="cell white" data-i="21"></div><div class="cell white" data-i="22"></div><div class="cell white" data-i="23"></div><div class="cell white" data-i="24"></div><div class="cell black" data-i="25"></div><div class="cell clue" data-i="26"><div class="circle">2</div></div><div class="cell black" data-i="27"></div><div class="cell white" data-i="28"></div><div class="cell black" data-i="29"></div><div class="cell white" data-i="30"></div><div class="cell black" data-i="31"></div><div class="cell white" data-i="32"></div><div class="cell white" data-i="33"></div><div class="cell white" data-i="34"></div><div class="cell clue" data-i="35"><div class="circle">6</div></div><div class="cell black" data-i="36"></div><div class="cell white" data-i="37"></div><div class="cell black" data-i="38"></div><div class="cell white" data-i="39"></div><div class="cell black" data-i="40"></div><div class="cell white" data-i="41"></div><div class="cell black" data-i="42"></div><div class="cell clue" data-i="43"><div class="circle"></div></div><div class="cell white" data-i="44"></div><div class="cell white" data-i="45"></div><div class="cell white" data-i="46"></div><div class="cell white" data-i="47"></div><div class="cell white" data-i="48"></div></div>
+<div class="rules"><b>規則</b>
+<li>點按格子循環：空白 → 塗黑 → 白點（確定為白）→ 空白；可拖曳連續塗抹，右鍵反向切換。</li>
+<li>圓圈格必為白格，且上下左右恰有 <b>1</b> 個白格鄰居（白路的端點／岬角）。</li>
+<li>圓圈中的數字：從圓圈朝它唯一的白鄰居方向直線看去，連續白格的數量（包含圓圈本身）；無數字則不限。</li>
+<li>沒有圓圈的白格，至少要有 <b>2</b> 個白格鄰居（端點只能是圓圈）。</li>
+<li>所有白格必須上下左右連成一整片。</li>
+<li>不能出現 2×2 全黑，也不能出現 2×2 全白。</li></div>
+<div id="win" style="display: none;"><div class="box">🎉 完成！<br><br><button onclick="document.getElementById('win').style.display='none'">留在棋盤欣賞一下</button>
+<button onclick="document.getElementById('win').style.display='none';newPuzzle()">下一題</button></div></div>
+<script>
+let N=7,sol=[],clue={},state=[],solved=false,soundOn=true,dragVal=null,solveTimer=null;
+const board=document.getElementById('board'),msg=document.getElementById('msg');
+const idx=(r,c)=>r*N+c, inb=(r,c)=>r>=0&&c>=0&&r<N&&c<N;
+const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+function beep(f=600,d=.07){if(!soundOn)return;try{let a=beep.ctx||(beep.ctx=new(window.AudioContext||webkitAudioContext)());let o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+d)}catch(e){}}
+function connected(white){let s=white.findIndex(x=>x);if(s<0)return false;let seen=new Set([s]),q=[s];
+ while(q.length){let i=q.pop(),r=i/N|0,c=i%N;for(let[dr,dc]of dirs){let nr=r+dr,nc=c+dc;if(inb(nr,nc)&&white[idx(nr,nc)]&&!seen.has(idx(nr,nc))){seen.add(idx(nr,nc));q.push(idx(nr,nc))}}}
+ return seen.size===white.filter(Boolean).length}
+function no22(white){for(let r=0;r<N-1;r++)for(let c=0;c<N-1;c++){let v=[white[idx(r,c)],white[idx(r+1,c)],white[idx(r,c+1)],white[idx(r+1,c+1)]];if(v.every(x=>x)||v.every(x=>!x))return false}return true}
+function gen(){
+ const diff=+document.getElementById('diff').value;
+ const bad22=(w,col)=>{let n=0;for(let r=0;r<N-1;r++)for(let c=0;c<N-1;c++){
+   let v=[w[idx(r,c)],w[idx(r+1,c)],w[idx(r,c+1)],w[idx(r+1,c+1)]];
+   if(v.every(x=>x===col))n++}return n};
+ const deg=(w,i)=>{let r=i/N|0,c=i%N;return dirs.filter(([dr,dc])=>inb(r+dr,c+dc)&&w[idx(r+dr,c+dc)]).length};
+ for(let attempt=0;attempt<300;attempt++){
+  let white=Array(N*N).fill(true),black=0;
+  let target=Math.floor(N*N*(0.32+diff*0.04));
+  while(true){
+   let ww=bad22(white,true);
+   if(ww===0&&black>=target)break;
+   if(black>N*N*0.55)break;
+   let cands=[];
+   for(let i=0;i<N*N;i++){if(!white[i])continue;white[i]=false;
+    let ok=bad22(white,false)===0&&connected(white);
+    if(ok)for(let j=0;j<N*N;j++)if(white[j]&&deg(white,j)===0){ok=false;break}
+    if(ok)cands.push([(ww-bad22(white,true))*10+Math.random()*3,i]);
+    white[i]=true;}
+   if(!cands.length)break;
+   cands.sort((a,b)=>b[0]-a[0]);
+   let top=cands.slice(0,Math.min(5,cands.length));
+   white[top[Math.random()*top.length|0][1]]=false;black++;
+  }
+  if(bad22(white,true)||bad22(white,false)||!connected(white))continue;
+  let ends=[];for(let i=0;i<N*N;i++)if(white[i]&&deg(white,i)===1)ends.push(i);
+  if(ends.length<3)continue;
+  sol=white;clue={};
+  let numProb=[0.9,0.7,0.45][diff];
+  for(let i of ends){let r=i/N|0,c=i%N,[dr,dc]=dirs.find(([a,b])=>inb(r+a,c+b)&&white[idx(r+a,c+b)]);
+   let cnt=0,nr=r,nc=c;while(inb(nr,nc)&&white[idx(nr,nc)]){cnt++;nr+=dr;nc+=dc}
+   clue[i]=Math.random()<numProb?cnt:null;}
+  return true;
+ }return false;
+}
+function render(){
+ board.style.gridTemplateColumns=`repeat(${N},1fr)`;board.innerHTML='';
+ for(let i=0;i<N*N;i++){let d=document.createElement('div');d.className='cell';d.dataset.i=i;
+  if(i in clue){d.classList.add('clue');d.innerHTML=`<div class="circle">${clue[i]??''}</div>`}
+  else if(state[i]===1)d.classList.add('black');else if(state[i]===2)d.classList.add('white');
+  board.appendChild(d)}
+}
+function newPuzzle(){clearInterval(solveTimer);N=+document.getElementById('size').value;solved=false;msg.textContent='';
+ if(!gen()){msg.textContent='產生失敗，請再按一次新題目';return}
+ state=Array(N*N).fill(0);render();beep(520)}
+function apply(i,val){if(i in clue||solved)return;if(state[i]!==val){state[i]=val;render();beep(val===1?300:val===2?700:450);autoCheck()}}
+board.addEventListener('pointerdown',e=>{let t=e.target.closest('.cell');if(!t)return;e.preventDefault();
+ let i=+t.dataset.i;if(i in clue)return;
+ dragVal=e.button===2?(state[i]+2)%3:(state[i]+1)%3;apply(i,dragVal);board.setPointerCapture(e.pointerId)});
+board.addEventListener('pointermove',e=>{if(dragVal===null)return;let t=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.cell');if(t)apply(+t.dataset.i,dragVal)});
+addEventListener('pointerup',()=>dragVal=null);
+board.addEventListener('contextmenu',e=>e.preventDefault());
+function validate(final){
+ // state:1黑 2白 0未定(視為白檢查但未完成); clue為白
+ let white=state.map((s,i)=>(i in clue)||s!==1),errs=new Set();
+ for(let r=0;r<N-1;r++)for(let c=0;c<N-1;c++){let ids=[idx(r,c),idx(r+1,c),idx(r,c+1),idx(r+1,c+1)];
+  if(ids.every(i=>state[i]===1)||ids.every(i=>white[i]&&((i in clue)||state[i]===2)))ids.forEach(i=>errs.add(i))}
+ for(let i=0;i<N*N;i++){if(!white[i])continue;let r=i/N|0,c=i%N;
+  let nb=dirs.filter(([dr,dc])=>inb(r+dr,c+dc)&&white[idx(r+dr,c+dc)]);
+  let decidedNb=dirs.filter(([dr,dc])=>inb(r+dr,c+dc)&&((idx(r+dr,c+dc)in clue)||state[idx(r+dr,c+dc)]===2));
+  if(i in clue){if(nb.length===0||decidedNb.length>1)errs.add(i);
+   if(final&&nb.length!==1)errs.add(i);
+   if(clue[i]!=null&&nb.length===1){let[dr,dc]=nb[0],cnt=0,nr=r,nc=c;
+    while(inb(nr,nc)&&white[idx(nr,nc)]){cnt++;nr+=dr;nc+=dc}
+    if(final&&cnt!==clue[i])errs.add(i);
+    // 已確定的直線白格超過數字
+    let c2=0;nr=r;nc=c;while(inb(nr,nc)&&((idx(nr,nc)in clue)||state[idx(nr,nc)]===2)){c2++;nr+=dr;nc+=dc}
+    if(c2>clue[i])errs.add(i);}}
+  else if(final&&nb.length<2)errs.add(i);
+ }
+ if(final&&!connected(white))return{errs,ok:false,why:'白格沒有連成一整片'};
+ let done=state.every((s,i)=>(i in clue)||s!==0);
+ return{errs,ok:done&&errs.size===0&&connected(white),done};
+}
+function autoCheck(){let v=validate(true);if(v.ok&&!solved){solved=true;beep(880,.15);setTimeout(()=>beep(1174,.2),150);
+ document.getElementById('win').style.display='flex';msg.textContent='完成！'}}
+document.getElementById('check').onclick=()=>{let v=validate(true);render();
+ document.querySelectorAll('.cell').forEach(el=>{if(v.errs.has(+el.dataset.i))el.classList.add('err')});
+ msg.textContent=v.ok?'全部正確！':!v.done?'還有格子未決定（紅框為目前的錯誤）':(v.why||'有錯誤，紅框處請檢查');beep(v.ok?880:220)};
+document.getElementById('clear').onclick=()=>{clearInterval(solveTimer);state=Array(N*N).fill(0);solved=false;msg.textContent='';render()};
+document.getElementById('new').onclick=newPuzzle;
+document.getElementById('size').onchange=newPuzzle;document.getElementById('diff').onchange=newPuzzle;
+document.getElementById('sound').onclick=e=>{soundOn=!soundOn;e.target.textContent='音效：'+(soundOn?'開':'關');e.target.classList.toggle('on',soundOn)};
+document.getElementById('solve').onclick=()=>{clearInterval(solveTimer);solved=false;
+ let steps=[];for(let i=0;i<N*N;i++)if(!(i in clue))steps.push(i);
+ steps.sort(()=>Math.random()-.5);let k=0;msg.textContent='自動解題中…';
+ solveTimer=setInterval(()=>{if(k>=steps.length){clearInterval(solveTimer);autoCheck();return}
+  let i=steps[k++];state[i]=sol[i]?2:1;render();beep(sol[i]?700:300,.04)},Math.max(30,2500/steps.length))};
+document.getElementById('dl').onclick=()=>{let blob=new Blob(['<!DOCTYPE html>\n'+document.documentElement.outerHTML],{type:'text/html'});
+ let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='nurimisaki.html';a.click();URL.revokeObjectURL(a.href)};
+newPuzzle();
+</script><script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script></body></html>
