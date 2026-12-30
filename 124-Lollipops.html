@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>棒棒糖 (Lollipops)</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"Microsoft JhengHei","PingFang TC",sans-serif;background:#fff7ed;color:#3f2d20;text-align:center;padding:16px}
+h1{margin:6px 0;font-size:32px}.rule{max-width:640px;margin:0 auto 12px;line-height:1.6;color:#6b4f3a}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}
+button,select{font-size:16px;padding:8px 14px;border-radius:999px;border:2px solid #e8a2b4;background:#fff;cursor:pointer}
+button:hover{background:#ffe4ec}button.on{background:#ffd6e0}
+#board{display:grid;gap:0;width:min(92vw,560px);aspect-ratio:1;margin:14px auto;border:3px solid #8a5a44;background:#fff;touch-action:manipulation}
+.cell{border:1px solid #e5d5c5;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;user-select:none;-webkit-user-select:none}
+.cell.sel{outline:3px solid #f59e0b;outline-offset:-3px;background:#fef3c7}
+.cell.hint{outline:3px dashed #22c55e;outline-offset:-3px}
+.candy{width:72%;height:72%;border-radius:50%;border:3px solid rgba(0,0,0,.18);background:radial-gradient(circle at 35% 30%,#fff8,#0000 45%),var(--c,#f472b6);pointer-events:none}
+.stick{border-radius:999px;background:var(--c,#d6a05a);border:2px solid rgba(0,0,0,.15);pointer-events:none}
+.stick.h{width:82%;height:22%}.stick.v{width:22%;height:82%}
+.cell.paired{background:color-mix(in srgb,var(--c) 22%,white)}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.shake{animation:shake .25s 2}
+#msg{min-height:28px;font-size:17px;font-weight:700}
+#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:center;justify-content:center;z-index:9}
+.box{background:#fff;border-radius:20px;padding:28px 34px;max-width:90vw;box-shadow:0 10px 40px #0005}
+.box h2{font-size:30px;margin:0 0 10px}
+</style></head><body>
+<h1>🍭 棒棒糖 (Lollipops)</h1>
+<p class="rule">把圓圈與相鄰的橫棒或直棒配成完整的棒棒糖。橫棒要對準左右的圓圈，直棒要對準上下的圓圈，每個部件只能參與一次配對。<br>點選圓圈再點相鄰棒子（或反過來）即可配對，點已配對的格子可取消。</p>
+<div class="bar">
+<label>尺寸 <select id="size"><option>6</option><option selected>8</option><option>10</option></select></label>
+<button id="newBtn">新題目</button><button id="clearBtn">清除配對</button>
+<button id="hintBtn">提示</button><button id="checkBtn">檢查</button>
+<button id="solveBtn">自動解題</button><button id="soundBtn" class="on">音效：開</button>
+</div>
+<div id="msg"></div><div id="board"></div>
+<div id="modal"><div class="box"><h2>🎉 完成！</h2><p>所有棒棒糖都配好了！</p>
+<div class="bar"><button id="stayBtn">留在棋盤欣賞一下</button><button id="nextBtn">下一題</button></div></div></div>
+<script>
+let N=8,cells=[],pair=new Map(),sel=-1,sound=true,solving=false,dismissed=false;
+const COLORS=['#f472b6','#fb923c','#facc15','#4ade80','#38bdf8','#a78bfa','#f87171','#2dd4bf','#e879f9','#84cc16','#60a5fa','#fbbf24'];
+const $=id=>document.getElementById(id), board=$('board'), msg=$('msg');
+const rc=i=>[Math.floor(i/N),i%N], idx=(r,c)=>r*N+c;
+function beep(f,d=.12){if(!sound)return;try{const a=beep.ctx||(beep.ctx=new(window.AudioContext||webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.15,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+d);o.start();o.stop(a.currentTime+d)}catch(e){}}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+// 隨機骨牌鋪滿棋盤，保證有解
+function gen(){
+  for(let attempt=0;attempt<200;attempt++){
+    const used=new Array(N*N).fill(false),dom=[];
+    const order=shuffle([...Array(N*N).keys()]);
+    function bt(k){
+      while(k<order.length&&used[order[k]])k++;
+      if(k>=order.length)return true;
+      const i=order[k],[r,c]=rc(i);used[i]=true;
+      const dirs=shuffle([[0,1],[1,0],[0,-1],[-1,0]]);
+      for(const[dr,dc]of dirs){const r2=r+dr,c2=c+dc;if(r2<0||c2<0||r2>=N||c2>=N)continue;const j=idx(r2,c2);if(used[j])continue;
+        used[j]=true;dom.push([i,j]);if(bt(k+1))return true;dom.pop();used[j]=false;}
+      used[i]=false;return false;
+    }
+    if(!bt(0))continue;
+    cells=new Array(N*N);
+    dom.forEach(([a,b])=>{
+      const horiz=rc(a)[0]===rc(b)[0];
+      const circle=Math.random()<.5?a:b, stick=circle===a?b:a;
+      cells[circle]={type:'circle'};cells[stick]={type:'stick',dir:horiz?'h':'v'};
+    });
+    return;
+  }
+}
+function render(){
+  board.style.gridTemplateColumns=`repeat(${N},1fr)`;
+  board.innerHTML='';
+  cells.forEach((cell,i)=>{
+    const d=document.createElement('div');d.className='cell';d.dataset.i=i;
+    const p=pair.get(i);
+    if(p!==undefined){d.classList.add('paired');d.style.setProperty('--c',COLORS[(Math.min(i,p)/2|0)%COLORS.length])}
+    if(i===sel)d.classList.add('sel');
+    const inner=document.createElement('div');
+    inner.className=cell.type==='circle'?'candy':'stick '+cell.dir;
+    if(p===undefined&&cell.type==='circle')inner.style.setProperty('--c','#f9a8d4');
+    if(p===undefined&&cell.type==='stick')inner.style.setProperty('--c','#d6a05a');
+    d.appendChild(inner);d.onclick=()=>tap(i,d);board.appendChild(d);
+  });
+  const done=pair.size/2,total=N*N/2;
+  msg.textContent=`已配對 ${done} / ${total} 支`;
+}
+function valid(a,b){
+  if(cells[a].type===cells[b].type)return false;
+  const[r1,c1]=rc(a),[r2,c2]=rc(b);
+  if(Math.abs(r1-r2)+Math.abs(c1-c2)!==1)return false;
+  const s=cells[a].type==='stick'?a:b;
+  return cells[s].dir==='h'?r1===r2:c1===c2;
+}
+function tap(i,el){
+  if(solving)return;
+  document.querySelectorAll('.hint').forEach(e=>e.classList.remove('hint'));
+  if(pair.has(i)){const p=pair.get(i);pair.delete(i);pair.delete(p);sel=-1;beep(330);render();return}
+  if(sel===-1){sel=i;beep(660,.06);render();return}
+  if(sel===i){sel=-1;render();return}
+  if(valid(sel,i)){pair.set(sel,i);pair.set(i,sel);sel=-1;beep(880);render();checkWin()}
+  else{el.classList.add('shake');beep(180);msg.textContent='方向不對或不相鄰，橫棒配左右、直棒配上下喔！';sel=i;setTimeout(render,520)}
+}
+function checkWin(){if(pair.size===N*N&&!dismissed){beep(1046,.25);setTimeout(()=>beep(1318,.3),160);$('modal').style.display='flex'}}
+// 剩餘配對求解（二分圖匹配）
+function solveRemaining(){
+  const circles=cells.map((c,i)=>c.type==='circle'&&!pair.has(i)?i:-1).filter(i=>i>=0);
+  const matchS=new Map();
+  function tryK(a,seen){
+    for(let b=0;b<N*N;b++){if(pair.has(b)||cells[b].type!=='stick'||seen.has(b)||!valid(a,b))continue;seen.add(b);
+      if(!matchS.has(b)||tryK(matchS.get(b),seen)){matchS.set(b,a);return true}}
+    return false;
+  }
+  for(const a of circles)if(!tryK(a,new Set()))return null;
+  return[...matchS.entries()].map(([s,c])=>[c,s]);
+}
+function newGame(){N=+$('size').value;pair.clear();sel=-1;dismissed=false;solving=false;$('modal').style.display='none';gen();render()}
+$('newBtn').onclick=newGame;$('size').onchange=newGame;
+$('clearBtn').onclick=()=>{pair.clear();sel=-1;dismissed=false;render()};
+$('hintBtn').onclick=()=>{const s=solveRemaining();
+  if(!s){msg.textContent='目前的配對走入死路了，請取消幾組再試！';beep(180);return}
+  if(!s.length){msg.textContent='已經全部配好了！';return}
+  render();s[0].forEach(i=>board.children[i].classList.add('hint'));msg.textContent='提示：綠色虛線的兩格可以配成一支。';beep(740,.08)};
+$('checkBtn').onclick=()=>{const s=solveRemaining();const left=N*N/2-pair.size/2;
+  msg.textContent=!s?'目前配對有誤，剩下的無法全部配好，請取消幾組。':left===0?'全部正確，完成了！':`目前配對都正確，還剩 ${left} 支。`;beep(s?880:180)};
+$('solveBtn').onclick=async()=>{if(solving)return;solving=true;pair.clear();sel=-1;dismissed=false;render();
+  const s=solveRemaining()||[];
+  for(const[a,b]of s){await new Promise(r=>setTimeout(r,400));pair.set(a,b);pair.set(b,a);beep(700+Math.random()*300,.07);render()}
+  solving=false;checkWin()};
+$('soundBtn').onclick=e=>{sound=!sound;e.target.textContent='音效：'+(sound?'開':'關');e.target.classList.toggle('on',sound)};
+$('stayBtn').onclick=()=>{dismissed=true;$('modal').style.display='none'};
+$('nextBtn').onclick=newGame;
+newGame();
+</script></body></html>

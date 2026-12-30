@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>號誌燈迴路 Shingoki</title>
+<style>
+:root{--paper:#f6f1e7;--surface:#fffdf7;--ink:#21303f;--muted:#68707a;--accent:#1d3f9e;--accent-dark:#17337f;--line:#e3dac8}
+*{box-sizing:border-box}
+html,body{background:var(--paper)}
+body{margin:0;font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;color:var(--ink)}
+main{width:100%;max-width:760px;margin:0 auto;padding:24px 16px 40px}
+h1{font-family:"Songti TC","PMingLiU","Noto Serif TC",serif;text-align:center;font-size:clamp(28px,6vw,40px);letter-spacing:.04em;margin:0}
+.rules{max-width:620px;margin:12px auto 0;text-align:center;font-size:15px;line-height:1.7;color:#4b5563}
+.controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 24px;margin-top:20px}
+.group{display:flex;align-items:center;gap:8px}
+.group>span{font-size:14px;font-weight:600;color:var(--muted)}
+.seg{display:flex;background:#efe8d8;border:1px solid var(--line);border-radius:999px;padding:4px}
+.seg button{min-height:40px;border:0;border-radius:999px;padding:0 16px;background:#fff;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+.seg button.active{background:var(--accent);color:#fff}
+.seg button:hover:not(.active){background:#efe8d8}
+button:disabled{opacity:.5;cursor:default}
+.board-wrap{position:relative;width:min(94vw,580px);margin:20px auto 0;background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:8px;box-shadow:0 10px 30px rgba(60,48,20,.10)}
+@media (min-width:640px){.board-wrap{padding:16px}}
+#board{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+#genOverlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border-radius:28px;background:rgba(255,253,247,.7)}
+#genOverlay span{background:#fff;border-radius:999px;padding:8px 20px;font-size:15px;font-weight:600;box-shadow:0 4px 16px rgba(60,48,20,.15)}
+[hidden]{display:none!important}
+.msg-area{width:min(94vw,580px);min-height:52px;margin:16px auto 0}
+.msg{border:1px solid var(--line);background:rgba(255,255,255,.7);border-radius:16px;padding:12px 16px;text-align:center;font-size:15px;font-weight:500}
+.err{border:1px solid #f0c9a8;background:#fdf3e7;border-radius:16px;padding:12px 16px;font-size:15px;line-height:1.7;color:#8a4b12}
+.err p{margin:0}
+.actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:8px}
+.actions.sub{gap:8px 20px;margin-top:12px}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;border:1px solid var(--line);border-radius:999px;padding:0 16px;background:#fff;color:var(--ink);font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn:hover:not(:disabled){background:#efe8d8}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--accent-dark)}
+.hint-text{margin:20px 0 0;text-align:center;font-size:14px;line-height:1.7;color:var(--muted)}
+.overlay{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);overflow-y:auto;padding:16px}
+.overlay-inner{display:flex;min-height:100%;align-items:center;justify-content:center}
+.modal{position:relative;width:100%;max-width:384px;background:var(--surface);border-radius:24px;padding:24px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.modal .close{position:absolute;right:12px;top:12px;width:36px;height:36px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:18px;cursor:pointer}
+.modal .close:hover{background:#efe8d8}
+.trophy{width:64px;height:64px;margin:0 auto;display:flex;align-items:center;justify-content:center;border-radius:999px;background:#e8eefc;font-size:32px}
+.modal h2{font-family:"Songti TC","PMingLiU","Noto Serif TC",serif;font-size:24px;margin:16px 0 0}
+.modal p{margin:8px 0 0;font-size:15px;line-height:1.7;color:#4b5563}
+.modal .stack{display:flex;flex-direction:column;gap:8px;margin-top:20px}
+.modal .stack button{min-height:48px;border-radius:999px;padding:0 20px;font-size:16px;font-weight:600;cursor:pointer;font-family:inherit}
+.modal .next{border:0;background:var(--accent);color:#fff}
+.modal .next:hover{background:var(--accent-dark)}
+.modal .stay{border:1px solid var(--line);background:#fff;color:var(--ink)}
+.modal .stay:hover{background:#efe8d8}
+.hint-flash{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.25}50%{opacity:.85}}
+</style>
+</head>
+<body>
+<main>
+<h1>號誌燈迴路 Shingoki</h1>
+<p class="rules">畫一條經過所有圓點的單一封閉迴路，沿格線走、不可分叉或交叉。黑圓處必須轉彎，白圓處必須直行；從圓點沿兩側量到下一個拐角，兩段長度之和要等於圓內數字。沒有數字的圓只看黑轉、白直，迴路不必經過所有格點。</p>
+<div class="controls">
+<div class="group"><span>棋盤（格點數）</span><div class="seg" id="sizeSeg">
+<button type="button" data-size="5">5×5</button><button type="button" data-size="7">7×7</button><button type="button" data-size="9">9×9</button>
+</div></div>
+<div class="group"><span>難度</span><div class="seg" id="diffSeg">
+<button type="button" data-diff="easy">簡單</button><button type="button" data-diff="normal">普通</button><button type="button" data-diff="hard">困難</button>
+</div></div>
+</div>
+<div class="board-wrap">
+<svg id="board" role="img" aria-label="Shingoki 棋盤"></svg>
+<div id="genOverlay" hidden><span>產生題目中…</span></div>
+</div>
+<div class="msg-area" aria-live="polite"><div id="msgBox"></div></div>
+<div class="actions">
+<button type="button" class="btn primary" id="btnNew">↻ 新題目</button>
+<button type="button" class="btn" id="btnCheck">✓ 檢查</button>
+<button type="button" class="btn" id="btnHint">💡 提示一邊</button>
+<button type="button" class="btn" id="btnAuto">▶ 自動求解</button>
+<button type="button" class="btn" id="btnClear">⌫ 清除</button>
+</div>
+<div class="actions sub">
+<div class="group"><span>求解速度</span><div class="seg" id="speedSeg">
+<button type="button" data-speed="slow">慢</button><button type="button" data-speed="medium">中</button><button type="button" data-speed="fast">快</button>
+</div></div>
+<button type="button" class="btn" id="btnSound">🔊 音效：開</button>
+<button type="button" class="btn" id="btnDownload">⬇ 下載 HTML</button>
+</div>
+<p class="hint-text">操作：點按或拖曳相鄰格點之間的邊畫線／清除；滑鼠右鍵或長按標記 X（確定不走），再按一次清除 X。</p>
+</main>
+<div id="modal" class="overlay" hidden role="dialog" aria-modal="true" aria-label="完成">
+<div class="overlay-inner"><div class="modal">
+<button type="button" class="close" id="btnCloseModal" aria-label="關閉">✕</button>
+<div class="trophy">🏆</div>
+<h2>太棒了，完成囉！</h2>
+<p>這條迴路經過所有圓點，黑轉、白直，數字總和也全部正確。</p>
+<div class="stack">
+<button type="button" class="next" id="btnNext">下一題</button>
+<button type="button" class="stay" id="btnStay">留在棋盤欣賞一下</button>
+</div>
+</div></div>
+</div>
+<script>
+'use strict';
+var INITIAL = {"n":7,"difficulty":"normal","clues":[{"r":0,"c":1,"color":"black","num":3},{"r":0,"c":2,"color":"black","num":2},{"r":1,"c":1,"color":"white","num":2},{"r":1,"c":2,"color":"black","num":2},{"r":1,"c":3,"color":"black","num":2},{"r":2,"c":1,"color":"black","num":3},{"r":2,"c":2,"color":"black","num":2},{"r":2,"c":3,"color":"black","num":2},{"r":2,"c":4,"color":"black","num":2},{"r":3,"c":2,"color":"black","num":2},{"r":3,"c":3,"color":"black","num":2},{"r":3,"c":4,"color":"black","num":2},{"r":3,"c":5,"color":"black","num":2},{"r":4,"c":0,"color":"black","num":4},{"r":4,"c":1,"color":"white","num":3},{"r":4,"c":2,"color":"white","num":3},{"r":4,"c":3,"color":"black","num":4},{"r":4,"c":4,"color":"black","num":2},{"r":4,"c":5,"color":"black","num":2},{"r":5,"c":0,"color":"black","num":2},{"r":5,"c":1,"color":"black","num":2},{"r":5,"c":4,"color":"black","num":2},{"r":5,"c":5,"color":"black","num":2},{"r":6,"c":1,"color":"black","num":5},{"r":6,"c":2,"color":"white","num":4},{"r":6,"c":3,"color":"white","num":4},{"r":6,"c":4,"color":"white","num":4},{"r":6,"c":5,"color":"black","num":5}],"solution":["h-6-3","h-4-1","h-6-1","h-2-3","v-2-4","v-2-2","h-1-2","v-1-3","h-3-4","h-2-1","v-4-4","h-4-4","v-5-1","v-0-1","h-0-1","v-0-2","v-1-1","h-4-0","v-4-0","h-5-0","h-3-2","v-3-3","h-4-2","h-6-2","h-5-4","v-5-5","h-6-4","v-3-5"],"order":["h-6-3","h-6-4","v-5-5","h-5-4","v-4-4","h-4-4","v-3-5","h-3-4","v-2-4","h-2-3","v-1-3","h-1-2","v-0-2","h-0-1","v-0-1","v-1-1","h-2-1","v-2-2","h-3-2","v-3-3","h-4-2","h-4-1","h-4-0","v-4-0","h-5-0","v-5-1","h-6-1","h-6-2"],"speed":"medium","soundOn":true};
+/* ===== 基本工具 ===== */
+var DIRS = [[-1,0],[0,1],[1,0],[0,-1]];
+function randInt(min,max){return min+Math.floor(Math.random()*(max-min+1));}
+function shuffle(arr){var a=arr.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function edgeKey(r1,c1,r2,c2){if(r1===r2)return 'h-'+r1+'-'+Math.min(c1,c2);return 'v-'+Math.min(r1,r2)+'-'+c1;}
+function parseKey(key){var p=key.split('-');var r=Number(p[1]);var c=Number(p[2]);return p[0]==='h'?[r,c,r,c+1]:[r,c,r+1,c];}
+function adjacency(n,edges){var adj=new Map();function push(a,b){var list=adj.get(a);if(list)list.push(b);else adj.set(a,[b]);}edges.forEach(function(key){var e=parseKey(key);push(e[0]*n+e[1],e[2]*n+e[3]);push(e[2]*n+e[3],e[0]*n+e[1]);});return adj;}
+function isTurnVertex(n,adj,v){var ns=adj.get(v)||[];if(ns.length!==2)return false;var r=Math.floor(v/n);var c=v%n;var sr=0;var sc=0;ns.forEach(function(u){sr+=Math.floor(u/n)-r;sc+=(u%n)-c;});return !(sr===0&&sc===0);}
+function distanceToTurn(n,adj,start,first){var prev=start;var curr=first;var steps=1;while(!isTurnVertex(n,adj,curr)){var ns=adj.get(curr)||[];if(ns.length!==2)return null;var next=ns[0]===prev?ns[1]:ns[0];prev=curr;curr=next;steps++;if(steps>n*n||curr===start)return null;}return steps;}
+/* ===== 檢查玩家畫的迴路 ===== */
+function validateEdges(n,clues,inEdges){
+var errors=[];
+if(inEdges.size===0)return {errors:['尚未畫線：先點按相鄰格點之間的邊畫出迴路。'],solved:false};
+var adj=adjacency(n,inEdges);
+function degree(v){return (adj.get(v)||[]).length;}
+var hasBranch=false;var hasDangling=false;
+adj.forEach(function(ns){if(ns.length>2)hasBranch=true;if(ns.length===1)hasDangling=true;});
+if(hasBranch)errors.push('有分叉：每個格點只能連接 0 或 2 條邊。');
+if(hasDangling)errors.push('迴路未封閉：有格點只連接 1 條邊。');
+var missed=false;var blackStraight=false;var whiteTurn=false;var numberError=null;
+clues.forEach(function(clue){
+var v=clue.r*n+clue.c;var deg=degree(v);
+if(deg===0){missed=true;return;}
+if(deg!==2)return;
+var turn=isTurnVertex(n,adj,v);
+if(clue.color==='black'&&!turn)blackStraight=true;
+if(clue.color==='white'&&turn)whiteTurn=true;
+if(clue.num!==null&&!numberError){
+var typeOk=clue.color==='black'?turn:!turn;
+if(typeOk){var ns=adj.get(v)||[];var d1=distanceToTurn(n,adj,v,ns[0]);var d2=distanceToTurn(n,adj,v,ns[1]);
+if(d1!==null&&d2!==null&&d1+d2!==clue.num)numberError='數字總和不符：有圓點的數字是 '+clue.num+'，目前兩側長度合計 '+(d1+d2)+'。';}}
+});
+if(missed)errors.push('有圓點未經過：迴路必須經過所有圓點。');
+if(blackStraight)errors.push('黑圓必須轉彎：有黑圓處目前是直行。');
+if(whiteTurn)errors.push('白圓必須直行：有白圓處目前是轉彎。');
+if(numberError)errors.push(numberError);
+var visited=new Set();var components=0;var cycles=0;
+adj.forEach(function(ns,v){
+if(visited.has(v))return;
+components++;var stack=[v];visited.add(v);var allDeg2=true;
+while(stack.length){var cur=stack.pop();if(degree(cur)!==2)allDeg2=false;(adj.get(cur)||[]).forEach(function(u){if(!visited.has(u)){visited.add(u);stack.push(u);}});}
+if(allDeg2)cycles++;
+});
+if(cycles>1)errors.push('有多條迴路：只能有一條封閉迴路。');
+else if(cycles===1&&components>1)errors.push('有多條迴路或多餘的線段：只能保留一條封閉迴路。');
+return {errors:errors,solved:errors.length===0&&cycles===1};
+}
+/* ===== 求解器（驗證唯一解） ===== */
+var boardCache=new Map();
+function boardInfo(n){
+var cached=boardCache.get(n);if(cached)return cached;
+var edges=[];var idByKey=new Map();var r;var c;
+for(r=0;r<n;r++)for(c=0;c<n-1;c++){var k1='h-'+r+'-'+c;idByKey.set(k1,edges.length);edges.push({key:k1,u:r*n+c,v:r*n+c+1});}
+for(r=0;r<n-1;r++)for(c=0;c<n;c++){var k2='v-'+r+'-'+c;idByKey.set(k2,edges.length);edges.push({key:k2,u:r*n+c,v:(r+1)*n+c});}
+var incident=[];
+for(r=0;r<n;r++)for(c=0;c<n;c++){incident.push([r>0?idByKey.get('v-'+(r-1)+'-'+c):-1,c<n-1?idByKey.get('h-'+r+'-'+c):-1,r<n-1?idByKey.get('v-'+r+'-'+c):-1,c>0?idByKey.get('h-'+r+'-'+(c-1)):-1]);}
+var info={edges:edges,incident:incident};boardCache.set(n,info);return info;
+}
+function solveCount(n,clues,limit,nodeLimit,deadline){
+var board=boardInfo(n);
+var clueByVertex=new Map();clues.forEach(function(cl){clueByVertex.set(cl.r*n+cl.c,cl);});
+var numbered=clues.filter(function(cl){return cl.num!==null;});
+var totalClues=clues.length;
+var patterns=[];
+for(var v=0;v<n*n;v++){
+var inc=board.incident[v];var clue=clueByVertex.get(v);var list=[];
+if(!clue)list.push([]);
+for(var d1=0;d1<4;d1++)for(var d2=d1+1;d2<4;d2++){
+if(inc[d1]<0||inc[d2]<0)continue;
+if(clue&&clue.color==='black'){var horiz=function(d){return d===1||d===3;};if(horiz(d1)===horiz(d2))continue;}
+if(clue&&clue.color==='white'&&Math.abs(d1-d2)!==2)continue;
+list.push([inc[d1],inc[d2]]);
+}
+patterns.push(list);
+}
+function combosFor(clue,state){
+var k=clue.num;var vv=clue.r*n+clue.c;
+var dirPairs=clue.color==='white'?[[3,1],[0,2]]:[[0,1],[1,2],[2,3],[3,0]];
+var results=[];var seen=new Set();
+dirPairs.forEach(function(pair){
+for(var a=1;a<k;a++){
+var b=k-a;var assign=new Map();var ok=true;
+var put=function(e,val){if(e<0)return;var prev=assign.get(e);if(prev!==undefined&&prev!==val)ok=false;assign.set(e,val);if(state[e]!==-1&&state[e]!==val)ok=false;};
+for(var d=0;d<4;d++){if(d!==pair[0]&&d!==pair[1])put(board.incident[vv][d],0);}
+var sides=[[pair[0],a],[pair[1],b]];
+for(var si=0;si<sides.length&&ok;si++){
+var dir=sides[si][0];var dist=sides[si][1];var r=clue.r;var c=clue.c;
+for(var step=1;step<=dist&&ok;step++){
+var e=board.incident[r*n+c][dir];
+if(e<0){ok=false;break;}
+put(e,1);r+=DIRS[dir][0];c+=DIRS[dir][1];
+var at=r*n+c;var perp=[(dir+1)%4,(dir+3)%4];
+if(step<dist){
+if(clueByVertex.get(at)&&clueByVertex.get(at).color==='black')ok=false;
+perp.forEach(function(pd){put(board.incident[at][pd],0);});
+}else{
+if(clueByVertex.get(at)&&clueByVertex.get(at).color==='white')ok=false;
+put(board.incident[at][dir],0);
+var perpEdges=perp.map(function(pd){return board.incident[at][pd];}).filter(function(e2){return e2>=0;});
+if(perpEdges.length===0)ok=false;
+else if(perpEdges.every(function(e2){return state[e2]===0||assign.get(e2)===0;}))ok=false;
+}
+}
+}
+if(!ok)continue;
+var entries=Array.from(assign.entries());
+var sig=entries.slice().sort(function(x,y){return x[0]-y[0];}).map(function(en){return en[0]+':'+en[1];}).join(',');
+if(!seen.has(sig)){seen.add(sig);results.push(entries);}
+}
+});
+return results;
+}
+function propagate(state){
+var changed=true;
+function assign(e,val){if(state[e]===-1){state[e]=val;changed=true;return true;}return state[e]===val;}
+while(changed){
+changed=false;
+for(var v=0;v<n*n;v++){
+var inc=board.incident[v].filter(function(e){return e>=0;});
+var feasible=patterns[v].filter(function(p){return inc.every(function(e){return state[e]===-1||((state[e]===1)===p.includes(e));});});
+if(feasible.length===0)return false;
+for(var ii=0;ii<inc.length;ii++){var e=inc[ii];if(state[e]!==-1)continue;
+if(feasible.every(function(p){return p.includes(e);})){if(!assign(e,1))return false;}
+else if(feasible.every(function(p){return !p.includes(e);})){if(!assign(e,0))return false;}}
+}
+for(var ci=0;ci<numbered.length;ci++){
+var combos=combosFor(numbered[ci],state);
+if(combos.length===0)return false;
+for(var ei=0;ei<combos[0].length;ei++){var en=combos[0][ei];if(state[en[0]]!==-1)continue;
+var allHave=combos.every(function(combo){return combo.some(function(e2){return e2[0]===en[0]&&e2[1]===en[1];});});
+if(allHave&&!assign(en[0],en[1]))return false;}
+}
+var parent=[];for(var pi=0;pi<n*n;pi++)parent.push(pi);
+function find(x){var root=x;while(parent[root]!==root)root=parent[root];while(parent[x]!==root){var nxt=parent[x];parent[x]=root;x=nxt;}return root;}
+var degree=new Array(n*n).fill(0);
+board.edges.forEach(function(edge,i){if(state[i]===1){degree[edge.u]++;degree[edge.v]++;var ru=find(edge.u);var rv=find(edge.v);if(ru!==rv)parent[ru]=rv;}});
+var comps=new Map();
+for(var v2=0;v2<n*n;v2++){if(degree[v2]===0)continue;var root2=find(v2);var comp=comps.get(root2)||{clues:0,allDeg2:true};if(clueByVertex.has(v2))comp.clues++;if(degree[v2]!==2)comp.allDeg2=false;comps.set(root2,comp);}
+var completeCycle=false;var badCycle=false;
+comps.forEach(function(comp){if(comp.allDeg2){if(comp.clues<totalClues||comps.size>1)badCycle=true;completeCycle=true;}});
+if(badCycle)return false;
+if(completeCycle){for(var i2=0;i2<state.length;i2++){if(state[i2]===-1&&!assign(i2,0))return false;}}
+else{board.edges.forEach(function(edge,i){if(state[i]!==-1)return;if(find(edge.u)===find(edge.v)&&degree[edge.u]>0){var comp=comps.get(find(edge.u));var closingOk=comp!==undefined&&comp.clues===totalClues&&comps.size===1;if(!closingOk)assign(i,0);}});}
+var parent2=[];for(var pj=0;pj<n*n;pj++)parent2.push(pj);
+function find2(x){var root=x;while(parent2[root]!==root)root=parent2[root];while(parent2[x]!==root){var nxt=parent2[x];parent2[x]=root;x=nxt;}return root;}
+board.edges.forEach(function(edge,i){if(state[i]!==0){var ru=find2(edge.u);var rv=find2(edge.v);if(ru!==rv)parent2[ru]=rv;}});
+var roots=new Set();
+for(var v3=0;v3<n*n;v3++){if(clueByVertex.has(v3)||degree[v3]>0)roots.add(find2(v3));}
+if(roots.size>1)return false;
+}
+return true;
+}
+var solutions=[];var nodes=0;var exhausted=true;
+function search(state){
+if(solutions.length>=limit)return;
+nodes++;
+if(nodes>nodeLimit||(nodes%32===0&&Date.now()>deadline)){exhausted=false;return;}
+if(!propagate(state))return;
+var unknown=[];for(var i=0;i<state.length;i++)if(state[i]===-1)unknown.push(i);
+if(unknown.length===0){
+var keys=board.edges.filter(function(edge,idx){return state[idx]===1;}).map(function(edge){return edge.key;});
+if(validateEdges(n,clues,new Set(keys)).solved)solutions.push(keys);
+return;
+}
+var best=null;
+for(var ci=0;ci<numbered.length;ci++){
+var combos=combosFor(numbered[ci],state);
+if(combos.length>1&&combos.every(function(combo){return combo.some(function(en){return state[en[0]]===-1;});})){
+if(!best||combos.length<best.length)best=combos;
+if(best.length===2)break;
+}
+}
+if(best){
+for(var bi=0;bi<best.length;bi++){
+var next=new Int8Array(state);
+best[bi].forEach(function(en){next[en[0]]=en[1];});
+search(next);
+if(solutions.length>=limit||!exhausted)return;
+}
+return;
+}
+var degree=new Array(n*n).fill(0);
+board.edges.forEach(function(edge,idx){if(state[idx]===1){degree[edge.u]++;degree[edge.v]++;}});
+var bestEdge=unknown[0];var bestScore=-1;
+unknown.forEach(function(idx){
+var edge=board.edges[idx];var score=0;
+if(clueByVertex.has(edge.u))score+=3;
+if(clueByVertex.has(edge.v))score+=3;
+if(degree[edge.u]===1)score+=2;
+if(degree[edge.v]===1)score+=2;
+if(score>bestScore){bestScore=score;bestEdge=idx;}
+});
+var order=bestScore>0?[1,0]:[0,1];
+for(var oi=0;oi<order.length;oi++){
+var next2=new Int8Array(state);next2[bestEdge]=order[oi];search(next2);
+if(solutions.length>=limit||!exhausted)return;
+}
+}
+search(new Int8Array(board.edges.length).fill(-1));
+return {solutions:solutions,exhausted:exhausted};
+}
+/* ===== 出題：先生成迴路，再放圓點並刪減 ===== */
+function generateLoopCandidate(n){
+var edgeSet=new Set();var degree=new Map();
+function addEdge(r1,c1,r2,c2){var key=edgeKey(r1,c1,r2,c2);if(edgeSet.has(key))return;edgeSet.add(key);degree.set(r1*n+c1,(degree.get(r1*n+c1)||0)+1);degree.set(r2*n+c2,(degree.get(r2*n+c2)||0)+1);}
+function removeEdge(key){if(!edgeSet.delete(key))return;var e=parseKey(key);degree.set(e[0]*n+e[1],(degree.get(e[0]*n+e[1])||1)-1);degree.set(e[2]*n+e[3],(degree.get(e[2]*n+e[3])||1)-1);}
+function vertexCount(){var count=0;degree.forEach(function(d){if(d>0)count++;});return count;}
+var w=randInt(3,Math.min(5,n-1));var h=randInt(3,Math.min(5,n-1));
+var r0=randInt(0,n-h);var c0=randInt(0,n-w);var r;var c;
+for(c=c0;c<c0+w-1;c++){addEdge(r0,c,r0,c+1);addEdge(r0+h-1,c,r0+h-1,c+1);}
+for(r=r0;r<r0+h-1;r++){addEdge(r,c0,r+1,c0);addEdge(r,c0+w-1,r+1,c0+w-1);}
+function detour(){
+var edges=Array.from(edgeSet);var key=edges[Math.floor(Math.random()*edges.length)];
+var e=parseKey(key);var horiz=e[0]===e[2];var side=Math.random()<0.5?-1:1;
+var nr1=horiz?e[0]+side:e[0];var nc1=horiz?e[1]:e[1]+side;
+var nr2=horiz?e[2]+side:e[2];var nc2=horiz?e[3]:e[3]+side;
+if(nr1<0||nr1>=n||nc1<0||nc1>=n)return false;
+if(nr2<0||nr2>=n||nc2<0||nc2>=n)return false;
+if((degree.get(nr1*n+nc1)||0)>0)return false;
+if((degree.get(nr2*n+nc2)||0)>0)return false;
+removeEdge(key);addEdge(e[0],e[1],nr1,nc1);addEdge(nr1,nc1,nr2,nc2);addEdge(nr2,nc2,e[2],e[3]);
+return true;
+}
+function shrink(){
+if(vertexCount()<=10)return false;
+var adj=adjacency(n,edgeSet);var verts=Array.from(adj.keys());
+var a=verts[Math.floor(Math.random()*verts.length)];
+if(!isTurnVertex(n,adj,a))return false;
+var ns=adj.get(a)||[];var b=ns[Math.floor(Math.random()*ns.length)];
+if(!isTurnVertex(n,adj,b))return false;
+var a2=ns[0]===b?ns[1]:ns[0];var bNs=adj.get(b)||[];var b2=bNs[0]===a?bNs[1]:bNs[0];
+var ar=Math.floor(a2/n);var ac=a2%n;var br=Math.floor(b2/n);var bc=b2%n;
+if(Math.abs(ar-br)+Math.abs(ac-bc)!==1)return false;
+if(edgeSet.has(edgeKey(ar,ac,br,bc)))return false;
+removeEdge(edgeKey(Math.floor(a/n),a%n,ar,ac));
+removeEdge(edgeKey(Math.floor(a/n),a%n,Math.floor(b/n),b%n));
+removeEdge(edgeKey(Math.floor(b/n),b%n,br,bc));
+addEdge(ar,ac,br,bc);
+return true;
+}
+var target=Math.round(n*n*(0.5+Math.random()*0.16));
+if(target%2===1)target++;
+var iter=0;
+while(vertexCount()<target&&iter<3000){iter++;if(Math.random()<0.07)shrink();else detour();}
+for(var i=0;i<180;i++){
+if(shrink()){for(var t=0;t<12&&!detour();t++){}}
+else{detour();shrink();}
+if(vertexCount()<target-4)detour();
+if(vertexCount()>target+4)shrink();
+}
+return edgeSet;
+}
+function loopScore(n,edgeSet){
+var adj=adjacency(n,edgeSet);var verts=Array.from(adj.keys());
+if(verts.length<8)return -Infinity;
+var turns=0;var border=0;var minR=n;var maxR=-1;var minC=n;var maxC=-1;var maxSeg=0;
+verts.forEach(function(v){
+var r=Math.floor(v/n);var c=v%n;
+if(r===0||c===0||r===n-1||c===n-1)border++;
+minR=Math.min(minR,r);maxR=Math.max(maxR,r);minC=Math.min(minC,c);maxC=Math.max(maxC,c);
+if(isTurnVertex(n,adj,v)){turns++;(adj.get(v)||[]).forEach(function(u){var d=distanceToTurn(n,adj,v,u);if(d!==null)maxSeg=Math.max(maxSeg,d);});}
+});
+function reflected(flipR){
+return Array.from(edgeSet).every(function(key){
+var e=parseKey(key);
+function t(r,c){return flipR?[n-1-r,c]:[r,n-1-c];}
+var a=t(e[0],e[1]);var b=t(e[2],e[3]);
+return edgeSet.has(edgeKey(a[0],a[1],b[0],b[1]));
+});
+}
+var symmetric=reflected(true)||reflected(false);
+var coverage=verts.length/(n*n);
+return turns*3+(maxR-minR+1)*(maxC-minC+1)*0.3-(border/verts.length)*18-maxSeg*1.2-(symmetric?25:0)-Math.abs(coverage-0.58)*30;
+}
+function generatePuzzle(n,difficulty){
+var bestLoop=null;var bestScore=-Infinity;
+for(var i=0;i<10;i++){var candidate=generateLoopCandidate(n);var score=loopScore(n,candidate);if(score>bestScore){bestScore=score;bestLoop=candidate;}}
+var loop=bestLoop;var adj=adjacency(n,loop);
+var order=[];
+var start=Array.from(adj.keys())[0];var prev=-1;var curr=start;
+for(var oi=0;oi<loop.size;oi++){
+var ns=adj.get(curr)||[];var next=ns[0]===prev?ns[1]:ns[0];
+order.push(edgeKey(Math.floor(curr/n),curr%n,Math.floor(next/n),next%n));
+prev=curr;curr=next;
+}
+var allClues=Array.from(adj.keys()).sort(function(a,b){return a-b;}).map(function(v){
+var ns2=adj.get(v)||[];
+var d1=distanceToTurn(n,adj,v,ns2[0])||0;var d2=distanceToTurn(n,adj,v,ns2[1])||0;
+return {r:Math.floor(v/n),c:v%n,color:isTurnVertex(n,adj,v)?'black':'white',num:d1+d2};
+});
+var keepRatio=difficulty==='easy'?0.72:difficulty==='normal'?0.56:0.42;
+var targetKeep=Math.max(6,Math.round(allClues.length*keepRatio));
+var budget=n===9?2200:n===7?1100:700;
+var deadline=Date.now()+budget;
+var nodeLimit=n===9?260:n===7?420:600;
+var clues=allClues;
+var positions=shuffle(allClues.map(function(cl){return cl.r+','+cl.c;}));
+for(var pi=0;pi<positions.length;pi++){
+if(clues.length<=targetKeep||Date.now()>deadline)break;
+var pos=positions[pi];
+var trial=clues.filter(function(cl){return cl.r+','+cl.c!==pos;});
+var res=solveCount(n,trial,2,nodeLimit,deadline);
+if(res.exhausted&&res.solutions.length===1)clues=trial;
+}
+var unnumberedRatio=difficulty==='easy'?0:difficulty==='normal'?0.12:0.25;
+var targetUnnumbered=Math.round(clues.length*unnumberedRatio);
+var unnumbered=0;
+var positions2=shuffle(clues.map(function(cl){return cl.r+','+cl.c;}));
+for(var pj=0;pj<positions2.length;pj++){
+if(unnumbered>=targetUnnumbered||Date.now()>deadline)break;
+var pos2=positions2[pj];
+var trial2=clues.map(function(cl){return cl.r+','+cl.c===pos2?{r:cl.r,c:cl.c,color:cl.color,num:null}:cl;});
+var res2=solveCount(n,trial2,2,nodeLimit,deadline);
+if(res2.exhausted&&res2.solutions.length===1){clues=trial2;unnumbered++;}
+}
+return {id:Date.now()+'-'+Math.random().toString(36).slice(2,9),n:n,difficulty:difficulty,clues:clues,solution:Array.from(loop),order:order};
+}
+/* ===== 畫面狀態 ===== */
+var SPEED_MS={slow:300,medium:210,fast:150};
+var DIFFICULTY_LABEL={easy:'簡單',normal:'普通',hard:'困難'};
+var boardSize=7;var difficulty='normal';var puzzle=null;
+var inEdges=new Set();var xEdges=new Set();
+var hoverKey=null;var hintKey=null;
+var generating=false;var autoSolving=false;
+var speed='medium';var soundOn=true;
+var drag=null;var audioCtx=null;var lastSound=0;
+var autoQueue=[];var autoIndex=0;var autoTimer=null;var autoUsed=false;
+var wasSolved=false;var hintTimer=null;var genToken=0;
+var svg=document.getElementById('board');
+function el(id){return document.getElementById(id);}
+function allEdgeKeys(){var keys=[];var n=puzzle.n;var r;var c;for(r=0;r<n;r++)for(c=0;c<n-1;c++)keys.push('h-'+r+'-'+c);for(r=0;r<n-1;r++)for(c=0;c<n;c++)keys.push('v-'+r+'-'+c);return keys;}
+function setMessage(text){el('msgBox').innerHTML=text?'<div class="msg"></div>':'';if(text)el('msgBox').firstChild.textContent=text;}
+function setErrors(list){var box=el('msgBox');box.innerHTML='<div class="err"></div>';var wrap=box.firstChild;list.forEach(function(err){var p=document.createElement('p');p.textContent=err;wrap.appendChild(p);});}
+function syncButtons(){
+document.querySelectorAll('#sizeSeg button').forEach(function(btn){btn.classList.toggle('active',Number(btn.getAttribute('data-size'))===boardSize);btn.disabled=generating;});
+document.querySelectorAll('#diffSeg button').forEach(function(btn){btn.classList.toggle('active',btn.getAttribute('data-diff')===difficulty);btn.disabled=generating;});
+document.querySelectorAll('#speedSeg button').forEach(function(btn){btn.classList.toggle('active',btn.getAttribute('data-speed')===speed);});
+el('btnNew').disabled=generating;
+el('btnCheck').disabled=generating||autoSolving;
+el('btnHint').disabled=generating||autoSolving;
+el('btnAuto').disabled=generating;
+el('btnAuto').textContent=autoSolving?'■ 停止':'▶ 自動求解';
+el('btnClear').disabled=generating;
+el('btnSound').textContent=soundOn?'🔊 音效：開':'🔇 音效：關';
+el('genOverlay').hidden=!generating;
+}
+/* ===== 音效 ===== */
+function playTone(freq,delay,dur,gain){
+if(!soundOn)return;
+try{
+if(!audioCtx){var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx=new AC();}
+if(audioCtx.state==='suspended')audioCtx.resume();
+var osc=audioCtx.createOscillator();var g=audioCtx.createGain();
+var t0=audioCtx.currentTime+(delay||0);
+osc.type='sine';osc.frequency.value=freq;
+g.gain.setValueAtTime(gain||0.035,t0);
+g.gain.exponentialRampToValueAtTime(0.0001,t0+(dur||0.12));
+osc.connect(g);g.connect(audioCtx.destination);
+osc.start(t0);osc.stop(t0+(dur||0.12)+0.02);
+}catch(e){}
+}
+function playThrottled(freq,gain){var now=Date.now();if(now-lastSound<70)return;lastSound=now;playTone(freq,0,0.1,gain||0.03);}
+/* ===== 棋盤繪製 ===== */
+function render(){
+var n=puzzle.n;var pad=56;var spacing=100;var viewSize=pad*2+(n-1)*spacing;
+svg.setAttribute('viewBox','0 0 '+viewSize+' '+viewSize);
+svg.setAttribute('aria-label',n+'×'+n+' 格點的 Shingoki 棋盤');
+function pt(r,c){return [pad+c*spacing,pad+r*spacing];}
+function lineTag(key,stroke,width,opacity,cls){
+var e=parseKey(key);var a=pt(e[0],e[1]);var b=pt(e[2],e[3]);
+return '<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+stroke+'" stroke-width="'+width+'" stroke-linecap="round"'+(opacity!==null?' opacity="'+opacity+'"':'')+(cls?' class="'+cls+'"':'')+'/>';
+}
+var parts=[];var keys=allEdgeKeys();
+keys.forEach(function(key){parts.push(lineTag(key,'#e7dfcd',2,null,null));});
+if(hoverKey&&!inEdges.has(hoverKey))parts.push(lineTag(hoverKey,'#1d3f9e',11,0.28,null));
+if(hintKey)parts.push(lineTag(hintKey,'#ea7a1f',16,0.75,'hint-flash'));
+inEdges.forEach(function(key){parts.push(lineTag(key,'#1d3f9e',11,null,null));});
+xEdges.forEach(function(key){
+var e=parseKey(key);var a=pt(e[0],e[1]);var b=pt(e[2],e[3]);
+var mx=(a[0]+b[0])/2;var my=(a[1]+b[1])/2;var d=11;
+parts.push('<path d="M'+(mx-d)+' '+(my-d)+' L'+(mx+d)+' '+(my+d)+' M'+(mx+d)+' '+(my-d)+' L'+(mx-d)+' '+(my+d)+'" stroke="#c2410c" stroke-width="5" stroke-linecap="round" fill="none"/>');
+});
+for(var i=0;i<n*n;i++){var p=pt(Math.floor(i/n),i%n);parts.push('<circle cx="'+p[0]+'" cy="'+p[1]+'" r="5" fill="#9aa3ad"/>');}
+puzzle.clues.forEach(function(clue){
+var p=pt(clue.r,clue.c);var black=clue.color==='black';
+parts.push('<circle cx="'+p[0]+'" cy="'+p[1]+'" r="32" fill="'+(black?'#111827':'#ffffff')+'" stroke="#111827" stroke-width="3.5"/>');
+if(clue.num!==null)parts.push('<text x="'+p[0]+'" y="'+(p[1]+1)+'" text-anchor="middle" dominant-baseline="central" font-size="'+(clue.num>=10?26:30)+'" font-weight="700" fill="'+(black?'#ffffff':'#111827')+'">'+clue.num+'</text>');
+});
+svg.innerHTML=parts.join('');
+}
+function afterChange(){
+var result=validateEdges(puzzle.n,puzzle.clues,inEdges);
+if(result.solved&&!wasSolved){
+wasSolved=true;
+setMessage('全部正確，完成囉！');
+el('modal').hidden=false;
+[523,659,784].forEach(function(f,i){playTone(f,i*0.13,0.22,0.04);});
+}else if(!result.solved){wasSolved=false;}
+}
+/* ===== 棋盤操作 ===== */
+function nearestEdge(clientX,clientY){
+var rect=svg.getBoundingClientRect();var n=puzzle.n;var pad=56;var spacing=100;var viewSize=pad*2+(n-1)*spacing;
+var gx=((clientX-rect.left)/rect.width)*viewSize;
+var gy=((clientY-rect.top)/rect.height)*viewSize;
+var col=(gx-pad)/spacing;var row=(gy-pad)/spacing;
+var best=null;var bestDist=0.42;
+allEdgeKeys().forEach(function(key){
+var e=parseKey(key);var dx=e[3]-e[1];var dy=e[2]-e[0];
+var t=Math.max(0,Math.min(1,((col-e[1])*dx+(row-e[0])*dy)/(dx*dx+dy*dy)));
+var px=e[1]+dx*t;var py=e[0]+dy*t;
+var dist=Math.hypot(col-px,row-py);
+if(dist<bestDist){bestDist=dist;best=key;}
+});
+return best;
+}
+function applyMode(key,mode){
+if(mode==='draw'){
+if(inEdges.has(key))return;
+inEdges.add(key);xEdges.delete(key);playThrottled(660);
+}else{
+if(!inEdges.has(key))return;
+inEdges.delete(key);playThrottled(440);
+}
+setMessage('');render();afterChange();
+}
+function toggleX(key){
+if(xEdges.has(key)){xEdges.delete(key);}
+else{xEdges.add(key);inEdges.delete(key);}
+playThrottled(520);setMessage('');render();afterChange();
+}
+svg.addEventListener('pointerdown',function(e){
+if(generating||autoSolving)return;
+var key=nearestEdge(e.clientX,e.clientY);
+if(!key)return;
+if(e.button===2||e.ctrlKey){e.preventDefault();toggleX(key);return;}
+if(e.button!==0)return;
+e.preventDefault();
+try{svg.setPointerCapture(e.pointerId);}catch(err){}
+var mode=inEdges.has(key)?'erase':'draw';
+drag={mode:mode,key:key,lastKey:key,startX:e.clientX,startY:e.clientY,preIn:new Set(inEdges),preX:new Set(xEdges),timer:null};
+var current=drag;
+current.timer=window.setTimeout(function(){
+if(drag!==current)return;
+current.mode='done';
+inEdges=new Set(current.preIn);xEdges=new Set(current.preX);
+render();
+window.setTimeout(function(){toggleX(current.key);},0);
+},550);
+applyMode(key,mode);
+});
+svg.addEventListener('pointermove',function(e){
+if(!drag){
+if(e.pointerType==='mouse'&&!generating&&!autoSolving){var k=nearestEdge(e.clientX,e.clientY);if(k!==hoverKey){hoverKey=k;render();}}
+return;
+}
+if(drag.mode==='done')return;
+if(Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)>14&&drag.timer!==null){window.clearTimeout(drag.timer);drag.timer=null;}
+var key=nearestEdge(e.clientX,e.clientY);
+if(key&&key!==drag.lastKey){drag.lastKey=key;applyMode(key,drag.mode);}
+});
+function endDrag(){if(drag&&drag.timer!==null)window.clearTimeout(drag.timer);drag=null;}
+svg.addEventListener('pointerup',endDrag);
+svg.addEventListener('pointercancel',endDrag);
+svg.addEventListener('pointerleave',function(){if(hoverKey!==null){hoverKey=null;render();}});
+svg.addEventListener('contextmenu',function(e){e.preventDefault();});
+/* ===== 控制按鈕 ===== */
+function stopAuto(){if(autoTimer!==null){window.clearInterval(autoTimer);autoTimer=null;}autoSolving=false;}
+function startNewPuzzle(nextSize,nextDifficulty){
+stopAuto();
+el('modal').hidden=true;
+generating=true;setMessage('產生題目中…');syncButtons();
+var token=++genToken;
+window.setTimeout(function(){
+if(token!==genToken)return;
+puzzle=generatePuzzle(nextSize,nextDifficulty);
+inEdges=new Set();xEdges=new Set();hintKey=null;hoverKey=null;
+autoUsed=false;wasSolved=false;generating=false;
+render();syncButtons();
+setMessage('新題目已產生，開始畫迴路吧。');
+},40);
+}
+document.querySelectorAll('#sizeSeg button').forEach(function(btn){
+btn.addEventListener('click',function(){
+var size=Number(btn.getAttribute('data-size'));
+if(size===boardSize&&!generating){setMessage('目前已經是 '+size+'×'+size+' 格點。');return;}
+boardSize=size;syncButtons();startNewPuzzle(size,difficulty);
+});
+});
+document.querySelectorAll('#diffSeg button').forEach(function(btn){
+btn.addEventListener('click',function(){
+var d=btn.getAttribute('data-diff');
+if(d===difficulty&&!generating){setMessage('目前已經是'+DIFFICULTY_LABEL[d]+'難度。');return;}
+difficulty=d;syncButtons();startNewPuzzle(boardSize,d);
+});
+});
+el('btnNew').addEventListener('click',function(){startNewPuzzle(boardSize,difficulty);});
+el('btnClear').addEventListener('click',function(){
+stopAuto();syncButtons();
+if(inEdges.size===0&&xEdges.size===0){setMessage('棋盤已經是空的。');return;}
+inEdges=new Set();xEdges=new Set();hintKey=null;
+render();afterChange();
+setMessage('已清除所有線條與 X 標記。');
+playTone(392,0,0.12,0.03);
+});
+el('btnCheck').addEventListener('click',function(){
+var result=validateEdges(puzzle.n,puzzle.clues,inEdges);
+if(result.solved){setMessage('全部正確，完成囉！');playTone(784,0,0.18,0.04);}
+else{setErrors(result.errors);playTone(233,0,0.16,0.03);}
+});
+function flashHint(key){
+hintKey=key;render();
+if(hintTimer!==null)window.clearTimeout(hintTimer);
+hintTimer=window.setTimeout(function(){hintKey=null;render();},1800);
+}
+el('btnHint').addEventListener('click',function(){
+if(autoSolving||generating)return;
+var n=puzzle.n;var solutionSet=new Set(puzzle.solution);
+var missing=puzzle.solution.filter(function(key){return !inEdges.has(key);});
+if(missing.length>0){
+var clueSet=new Set(puzzle.clues.map(function(cl){return cl.r*n+cl.c;}));
+var scored=missing.map(function(key){
+var e=parseKey(key);var score=Math.random();
+if(clueSet.has(e[0]*n+e[1])||clueSet.has(e[2]*n+e[3]))score+=2;
+return {key:key,score:score};
+});
+scored.sort(function(a,b){return b.score-a.score;});
+var key=scored[0].key;
+inEdges.add(key);xEdges.delete(key);
+setMessage('提示：已畫出解答中的一邊（橘色閃爍處）。');
+flashHint(key);afterChange();
+playTone(740,0,0.14,0.035);
+return;
+}
+var extra=Array.from(inEdges).filter(function(key){return !solutionSet.has(key);});
+if(extra.length>0){
+inEdges.delete(extra[0]);
+setMessage('提示：已移除一條不屬於解答的邊（橘色閃爍處）。');
+flashHint(extra[0]);afterChange();
+playTone(494,0,0.14,0.035);
+return;
+}
+setMessage('已經完成囉，不需要提示。');
+});
+function autoStep(){
+if(autoIndex>=autoQueue.length){stopAuto();syncButtons();return;}
+var key=autoQueue[autoIndex];autoIndex++;
+inEdges.add(key);
+playThrottled(880,0.012);
+var finished=autoIndex>=autoQueue.length;
+if(finished){stopAuto();setMessage('自動求解完成。');}
+render();syncButtons();afterChange();
+}
+function startAutoTimer(){if(autoTimer!==null)window.clearInterval(autoTimer);autoTimer=window.setInterval(autoStep,SPEED_MS[speed]);}
+el('btnAuto').addEventListener('click',function(){
+if(autoSolving){stopAuto();syncButtons();setMessage('已停止自動求解，可以接著自己畫。');return;}
+if(generating)return;
+if(validateEdges(puzzle.n,puzzle.clues,inEdges).solved){setMessage('已經是解答了。');return;}
+autoUsed=true;
+autoQueue=puzzle.order.slice();autoIndex=0;wasSolved=false;
+inEdges=new Set();xEdges=new Set();hintKey=null;
+autoSolving=true;
+render();syncButtons();
+setMessage('自動求解中…按「停止」可以中斷。');
+playTone(587,0,0.12,0.03);
+startAutoTimer();
+});
+document.querySelectorAll('#speedSeg button').forEach(function(btn){
+btn.addEventListener('click',function(){
+speed=btn.getAttribute('data-speed');syncButtons();
+if(autoSolving)startAutoTimer();
+});
+});
+el('btnSound').addEventListener('click',function(){
+soundOn=!soundOn;syncButtons();
+setMessage(soundOn?'音效已開啟。':'音效已關閉。');
+});
+el('btnDownload').addEventListener('click',function(){
+var html='<!DOCTYPE html>'+String.fromCharCode(10)+document.documentElement.outerHTML;
+var current=JSON.stringify({n:puzzle.n,difficulty:puzzle.difficulty,clues:puzzle.clues,solution:puzzle.solution,order:puzzle.order,speed:speed,soundOn:soundOn});
+html=html.replace(/var INITIAL = [^;]*;/,function(){return 'var INITIAL = '+current+';';});
+var badParts=['<scr'+'ipt[^>]*src=','<li'+'nk[ >]','(src|hr'+'ef)=.{0,1}htt'+'ps?:','/ap'+'i','rec'+'ords[.]'];
+if(new RegExp(badParts.join('|'),'i').test(html)){setMessage('下載檔案檢查未通過，未產生檔案。');return;}
+var blob=new Blob([html],{type:'text/html;charset=utf-8'});
+var url=URL.createObjectURL(blob);
+var a=document.createElement('a');
+a.href=url;a.download='shingoki.html';
+document.body.appendChild(a);a.click();a.remove();
+window.setTimeout(function(){URL.revokeObjectURL(url);},1000);
+setMessage('已下載 shingoki.html，離線打開就能玩這一題。');
+});
+el('btnNext').addEventListener('click',function(){startNewPuzzle(boardSize,difficulty);});
+el('btnStay').addEventListener('click',function(){el('modal').hidden=true;});
+el('btnCloseModal').addEventListener('click',function(){el('modal').hidden=true;});
+/* ===== 初始化（下載檔重新開啟時重置畫面狀態） ===== */
+if(INITIAL&&INITIAL.clues&&INITIAL.solution){
+puzzle=INITIAL;boardSize=INITIAL.n;difficulty=INITIAL.difficulty||'normal';
+if(!puzzle.order)puzzle.order=puzzle.solution.slice();
+if(INITIAL.speed)speed=INITIAL.speed;
+if(typeof INITIAL.soundOn==='boolean')soundOn=INITIAL.soundOn;
+}else{
+puzzle=generatePuzzle(boardSize,difficulty);
+}
+inEdges=new Set();xEdges=new Set();hoverKey=null;hintKey=null;
+generating=false;autoSolving=false;wasSolved=false;
+el('modal').hidden=true;
+setMessage('');
+render();syncButtons();
+</script>
+</body>
+</html>
